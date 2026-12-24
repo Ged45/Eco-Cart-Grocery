@@ -6,6 +6,7 @@ import {
   Headers,
   Param,
   Patch,
+  Post,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ORDER_STATUS_VALUES, OrderStatusValue, isUuid } from './orders.dto';
@@ -18,6 +19,39 @@ import { OrdersService } from './orders.service';
 @Controller()
 export class OrdersController {
   constructor(private readonly ordersService: OrdersService) {}
+
+  @Post('orders')
+  async createOrder(
+    @Headers('x-user-id') userId?: string,
+    @Headers('idempotency-key') idempotencyKey?: string,
+    @Body() body?: unknown,
+  ) {
+    this.requireUser(userId);
+    if (
+      typeof idempotencyKey !== 'string' ||
+      idempotencyKey.trim().length === 0 ||
+      idempotencyKey.length > 200
+    ) {
+      throw new BadRequestException(
+        'Provide the Idempotency-Key header for order creation.',
+      );
+    }
+    const items =
+      typeof body === 'object' && body !== null
+        ? (body as { items?: unknown }).items
+        : undefined;
+    const shippingAddress =
+      typeof body === 'object' && body !== null
+        ? (body as { shippingAddress?: unknown }).shippingAddress
+        : undefined;
+    const created = await this.ordersService.createOrder({
+      userId,
+      items,
+      shippingAddress,
+      idempotencyKey,
+    });
+    return created.order;
+  }
 
   @Get('orders')
   async listOrders(@Headers('x-user-id') userId?: string) {
