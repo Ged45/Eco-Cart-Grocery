@@ -1,83 +1,176 @@
-# 🛒 Eco-Cart Grocery
+# Eco-Cart Grocery
 
-A modern, responsive grocery shopping web application built with **React (Vite)**, **JSX**, and **Tailwind CSS**.  
-Eco-Cart focuses on delivering a clean UI and a smooth shopping experience for browsing fresh and sustainable products.
+Eco-Cart is a grocery-shopping application with a React/Vite frontend and a
+NestJS API foundation.
 
-🔗 **Live Demo:** https://eco-cart-grocery.vercel.app/
+- Frontend demo: https://eco-cart-grocery.vercel.app/
+- Frontend: React, Vite, JavaScript/JSX, Tailwind CSS
+- Backend: NestJS, TypeScript, Prisma ORM 6
+- Development database: PostgreSQL on Neon; local PostgreSQL is also available
+  through Docker Compose
 
----
+## Current foundation and status
 
-## 🌿 Overview
+- The frontend is a functioning UI prototype. It is not yet integrated with
+  the backend API.
+- The backend currently provides the NestJS scaffold and a basic health
+  endpoint at `/api/v1/health`. Product, account, cart, order, and payment API
+  features still need to be implemented.
+- The Prisma baseline migration is applied to the Neon development database.
+  The development seed has been run and verified: 20 products and 6 categories.
+- The Neon project is development-only. Do not use it for production data.
+- Docker Compose is for local development only. Its credentials are not
+  production secrets.
 
-Eco-Cart Grocery is an e-commerce frontend that allows users to:
+This is a development foundation, not a production-ready commerce system.
+Authentication, authorization, order/payment workflows, inventory concurrency,
+production monitoring, and deployment safeguards still need implementation.
 
-- Browse grocery products by category
-- Search for items easily
-- Filter organic products
-- View product availability (In stock / Out of stock)
-- Add items to cart with quantity control
+## Getting started
 
-The UI is designed to be minimal, modern, and responsive across both desktop and mobile devices.
+### Frontend
 
----
+From the repository root:
 
-## 🚀 Tech Stack
+```powershell
+npm ci
+npm run dev
+```
 
-- **Frontend:** React (Vite)
-- **Language:** JavaScript (JSX)
-- **Styling:** Tailwind CSS + Custom CSS
-- **Deployment:** Vercel
+The frontend runs on the Vite development server. To build it:
 
----
+```powershell
+npm run build
+```
 
-## ✨ Features
+### Backend
 
-- 🔍 **Search Functionality** – Quickly find products
-- 🧭 **Category Filters** – Fruits, Vegetables, Bakery, Dairy, Meat, Seafood
-- 🌱 **Organic Filter Toggle**
-- 🛒 **Add to Cart System**
-- ➕➖ **Quantity Selector**
-- ❌ **Out-of-Stock Handling**
-- ❤️ **Wishlist Icon (UI)**
-- 📱 **Responsive Design (Mobile + Desktop)**
+Open a second terminal and enter `backend/`:
 
----
+```powershell
+cd backend
+npm ci
+npm run start:dev
+```
 
-## 🖼️ Screenshots
+Before starting the API, create `backend/.env` from `backend/.env.example`.
+Use either local database settings or your own Neon development branch and
+credentials. Generate a unique local `JWT_SECRET`. Never commit `.env` files
+or paste credentials into source code, issues, or chat.
 
-### 💻 Desktop View
-![Desktop Screenshot](./screenshots/desktop.png)
+### Local database and message broker
 
-### 📱 Mobile View
-![Mobile Screenshot](./screenshots/mobile.png)
+From the repository root, start the local PostgreSQL and RabbitMQ services:
 
----
+```powershell
+docker compose up -d postgres rabbitmq
+```
 
-## 📦 Sample Products
+Then from `backend/`, generate the Prisma client, apply migrations, seed the
+development catalogue, and start the API:
 
-- Organic Bananas *(Out of Stock)*
-- Fresh Strawberries – **$3.49 / pack**
-- Organic Spinach – **$2.99 / bunch**
-- Fresh Tomatoes – **$1.29 / lb**
-- Whole Wheat Bread – **$3.49 / loaf**
-- Organic Milk *(Out of Stock)*
-- Greek Yogurt *(Out of Stock)*
-- Organic Chicken Breast – **$8.99 / lb**
+```powershell
+npm run prisma:generate
+npm run prisma:migrate:deploy
+npm run db:seed
+npm run start:dev
+```
 
----
+Optional local Redis:
 
-## 🛠️ Installation & Setup
+```powershell
+docker compose --profile cache up -d redis
+```
 
-Clone the repository:
+The API base path is `http://localhost:3000/api/v1`; the current health
+endpoint is `http://localhost:3000/api/v1/health`. The health route currently
+reports process status only; it does not verify database or broker readiness.
 
+## Teammate onboarding
 
+1. Get access to the repository and, if using Neon, ask the project admin for
+   Neon project access. Do not share the database owner credentials.
+2. Prefer a separate Neon branch and database role for each developer. Set
+   the pooled application connection in `DATABASE_URL` and its matching
+   unpooled migration connection in `DIRECT_URL` in the developer's ignored
+   `backend/.env`.
+3. Clone the repository and follow the frontend/backend setup above.
+4. From `backend/`, run `npm run prisma:generate`,
+   `npm run prisma:migrate:deploy`, and `npm run db:seed` for a new development
+   branch. The seed is safe to rerun in development; it is disabled in
+   production.
+5. Work on a feature branch and submit a pull request. Coordinate schema
+   changes with the team; commit Prisma schema and migration files, never
+   local environment files or credentials.
 
+For schema changes on a development branch, edit `backend/prisma/schema.prisma`
+and create a reviewed migration with `npm run prisma:migrate`. Keep the
+generated SQL in version control. `prisma migrate dev` may require a separate
+disposable shadow database; never configure the application database as the
+shadow database.
 
-```markdown
-## Commands
+### Message to send the team
 
-git clone https://github.com/Ged45/Eco-Cart-Grocery   # closes automatically when done
-cd eco-cart-grocery                                    # completes instantly
-npm install                                            # closes automatically when done
-npm run dev                                            # press Ctrl+C to stop
-npm run build                                          # closes automatically when done
+> Hi team, the shared Eco-Cart foundation is ready for development. The repo
+> has the React/Vite frontend, a NestJS API scaffold, a Prisma/PostgreSQL
+> baseline, and a Neon development database seeded with 20 products across 6
+> categories. Please clone the repo and follow the README setup. Use your own
+> ignored `.env` and, for Neon work, your own development branch/role. Never
+> commit or post database passwords or JWT secrets. The API is still a
+> foundation: product, auth, cart, order, and payment features need to be built
+> and reviewed before production hosting. Please coordinate schema changes
+> through migrations and pull requests.
+
+## Testing
+
+From the repository root:
+
+```powershell
+npm run lint
+npm run build
+```
+
+From `backend/`:
+
+```powershell
+npm test -- --runInBand
+npm run build
+```
+
+## Production hosting plan
+
+The existing Vercel URL is a frontend demo; it does not mean the backend and
+commerce flows are production-ready. A reasonable eventual deployment layout
+is:
+
+1. Host the static frontend on Vercel or another static frontend host.
+2. Host the NestJS API on a managed Node.js/container service that supports
+   `npm run build` and `npm run start:prod`.
+3. Create a separate Neon production project/database. Keep development,
+   staging, and production credentials and data isolated.
+4. Use managed RabbitMQ/Redis only if the implemented features require them.
+   Do not expose the local Docker Compose services as production services.
+5. Use HTTPS and configure the frontend API URL and the API's exact
+   `FRONTEND_URL` origin.
+
+Before launch, implement and test the API contracts and frontend integration;
+authentication and authorization; input validation and rate limits; secure
+payment-provider callbacks and idempotency; transactional stock reservation;
+email handling; and a database-aware readiness check. Review privacy,
+retention, backups/restore, monitoring, error reporting, and rollback plans.
+
+For deployment, store secrets in the hosting provider's secret manager, not
+in Git. Configure `DATABASE_URL` with the pooled application role and use an
+unpooled migration URL for a controlled deployment job. Run
+`npm run prisma:migrate:deploy` before releasing code that depends on a new
+schema. Do not run the development catalogue seed in production; the seed
+explicitly refuses `NODE_ENV=production`. Set production values for
+`NODE_ENV`, `PORT`, `JWT_SECRET`, `FRONTEND_URL`, and the database URLs. Add
+payment/email credentials only after those integrations are implemented.
+
+## Project files
+
+- `src/`: frontend
+- `backend/`: NestJS API, Prisma schema, migrations, and seed
+- `docker-compose.yml`: local development services
+- `output/shared-development-kit/`: supplementary development templates

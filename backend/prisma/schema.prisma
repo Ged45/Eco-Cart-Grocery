@@ -1,0 +1,177 @@
+// Proposed baseline for Prisma ORM 6. Review with the team before migration.
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum Role {
+  CUSTOMER
+  ADMIN
+}
+
+enum OrderStatus {
+  PENDING_PAYMENT
+  CONFIRMED
+  PROCESSING
+  SHIPPED
+  DELIVERED
+  CANCELLED
+  EXPIRED
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+}
+
+enum OutboxStatus {
+  PENDING
+  PUBLISHED
+}
+
+model User {
+  id           String         @id @default(uuid()) @db.Uuid
+  fullName     String
+  email        String         @unique
+  passwordHash String
+  role         Role           @default(CUSTOMER)
+  isActive     Boolean        @default(true)
+  cart         Cart?
+  orders       Order[]
+  notifications Notification[]
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+}
+
+model Category {
+  id       String    @id @default(uuid()) @db.Uuid
+  slug     String    @unique
+  name     String
+  products Product[]
+}
+
+model Product {
+  id          String      @id @default(uuid()) @db.Uuid
+  slug        String      @unique
+  legacyId    String?     @unique
+  name        String
+  description String?
+  categoryId  String      @db.Uuid
+  category    Category    @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  unit        String
+  imageUrl    String?
+  organic     Boolean     @default(false)
+  priceCents  Int
+  stock       Int         @default(0)
+  isActive    Boolean     @default(true)
+  cartItems   CartItem[]
+  orderItems  OrderItem[]
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+  @@index([categoryId, isActive])
+}
+
+model Cart {
+  id        String     @id @default(uuid()) @db.Uuid
+  userId    String     @unique @db.Uuid
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items     CartItem[]
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+}
+
+model CartItem {
+  id        String   @id @default(uuid()) @db.Uuid
+  cartId    String   @db.Uuid
+  productId String   @db.Uuid
+  cart      Cart     @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Restrict)
+  quantity  Int
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@unique([cartId, productId])
+  @@index([productId])
+}
+
+model Order {
+  id              String               @id @default(uuid()) @db.Uuid
+  userId          String               @db.Uuid
+  user            User                 @relation(fields: [userId], references: [id], onDelete: Restrict)
+  status          OrderStatus          @default(PENDING_PAYMENT)
+  currency        String               @default("USD")
+  subtotalCents   Int
+  shippingCents   Int
+  taxCents        Int
+  totalCents      Int
+  shippingAddress Json
+  idempotencyKey  String
+  requestHash     String
+  reservationExpiresAt DateTime?
+  stockReleasedAt DateTime?
+  items           OrderItem[]
+  payments        PaymentTransaction[]
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
+  @@unique([userId, idempotencyKey])
+  @@index([userId, createdAt])
+}
+
+model OrderItem {
+  id             String  @id @default(uuid()) @db.Uuid
+  orderId        String  @db.Uuid
+  productId      String  @db.Uuid
+  order          Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product        Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+  productName    String
+  unit           String
+  unitPriceCents Int
+  quantity       Int
+  @@index([orderId])
+  @@index([productId])
+}
+
+model PaymentTransaction {
+  id          String        @id @default(uuid()) @db.Uuid
+  orderId     String        @db.Uuid
+  order       Order         @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  attemptKey  String        @unique
+  provider    String
+  providerRef String?       @unique
+  status      PaymentStatus @default(PENDING)
+  amountCents Int
+  currency    String        @default("USD")
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  @@index([orderId])
+}
+
+model Notification {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  eventId   String    @db.Uuid
+  message   String
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+  @@unique([userId, eventId])
+  @@index([userId, createdAt])
+}
+
+model OutboxEvent {
+  id          String       @id @default(uuid()) @db.Uuid
+  type        String
+  version     Int          @default(1)
+  payload     Json
+  status      OutboxStatus @default(PENDING)
+  attempts    Int          @default(0)
+  availableAt DateTime     @default(now())
+  publishedAt DateTime?
+  createdAt   DateTime     @default(now())
+  @@index([status, availableAt])
+}
