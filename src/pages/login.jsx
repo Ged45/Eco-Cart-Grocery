@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import { Mail, Lock, Eye, EyeOff, LogIn, ArrowLeft } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { login as apiLogin } from '../api/auth.js';
 
 export function Login() {
 const navigate = useNavigate();
@@ -18,26 +19,29 @@ e.preventDefault();
 setError('');
 setIsLoading(true);
 
-// Simulate API call
-await new Promise(resolve => setTimeout(resolve, 1000));
+try {
+  const data = await apiLogin(email, password);
+  const userData = {
+    id: data.user.id,
+    fullName: data.user.fullName,
+    email: data.user.email,
+    role: data.user.role,
+    firstName: data.user.fullName.split(' ')[0],
+    lastName: data.user.fullName.split(' ').slice(1).join(' ')
+  };
 
-if (email && password) {
-      // For demo purposes, simulate user data
-      const userData = {
-        fullName: 'John Doe',
-        email: email,
-        phone: '+1 (555) 123-4567',
-        firstName: 'John',
-        lastName: 'Doe'
-      };
+  login(userData, data.accessToken);
 
-      login(userData);
-navigate('/');
-} else {
-setError('Please enter valid credentials');
+  if (data.user.role === 'ADMIN') {
+    navigate('/admin/reports');
+  } else {
+    navigate('/');
+  }
+} catch (err) {
+  setError(err?.message || 'Invalid credentials');
+} finally {
+  setIsLoading(false);
 }
-
-setIsLoading(false);
 };
 
 return (

@@ -83,6 +83,13 @@ npm run test:e2e
 npm run build
 ```
 
+Implemented modules include authentication (JWT, role guard), orders with
+transactional outbox events, Brevo email notifications, admin sales reports,
+and PDF/Excel exports. See
+[docs/order-notifications-sales-reports.md](../docs/order-notifications-sales-reports.md)
+for endpoints, environment variables, and manual verification steps.
+
+
 `npm run start:prod` starts the compiled API from `dist/`. Production hosting
 is not configured yet. Before deployment, implement the application features,
 production configuration validation, security controls, database-aware

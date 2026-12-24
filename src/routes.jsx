@@ -15,6 +15,9 @@ import Signup from "./pages/signup";
 import Categories from "./pages/categories";
 import AboutPage from "./pages/about";
 
+// Admin
+import AdminReports from "./pages/admin-reports.jsx";
+
 
 const router = createBrowserRouter([
   {
@@ -38,6 +41,7 @@ const router = createBrowserRouter([
 
       {path: "categories", element: <Categories />},
       
+      { path: "admin/reports", element: <AdminReports /> },
 
       {
         path: "/cart",

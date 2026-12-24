@@ -1,18 +1,14 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
 import {
-Mail,
-Lock,
 Eye,
 EyeOff,
-User,
-Phone,
 ArrowLeft,
-UserPlus,
-Check
+UserPlus
 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { register as apiRegister } from '../api/auth.js';
 
 export function Signup() {
 const navigate = useNavigate();
@@ -90,9 +86,9 @@ if (!validateForm()) return;
 
 setIsLoading(true);
 
-await new Promise(resolve => setTimeout(resolve, 1500));
+try {
+    await apiRegister(formData.email, formData.password, formData.fullName);
 
-    navigate('/login');
     // Store user data and log them in
     const userData = {
       fullName: formData.fullName,
@@ -104,7 +100,14 @@ await new Promise(resolve => setTimeout(resolve, 1500));
 
     login(userData);
     navigate('/');
-setIsLoading(false);
+} catch (err) {
+    setErrors(prev => ({
+      ...prev,
+      email: err?.message || 'Registration failed'
+    }));
+} finally {
+    setIsLoading(false);
+}
 };
 
 return (

@@ -40,6 +40,8 @@ export const CartProvider = ({ children }) => {
     setCartItems((prev) => prev.filter((item) => item.id !== id));
   };
 
+  const clearCart = () => setCartItems([]);
+
   const toggleFavorite = (product) => {
     setFavoriteItems((prev) => {
       const exists = prev.some((item) => item.id === product.id);
@@ -87,6 +89,7 @@ export const CartProvider = ({ children }) => {
         addToCart,
         updateQuantity,
         removeItem,
+        clearCart,
         favoriteItems,
         toggleFavorite,
         removeFavorite,

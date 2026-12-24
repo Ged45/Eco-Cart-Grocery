@@ -6,13 +6,16 @@ import { motion, AnimatePresence } from "framer-motion";
 
 
 import { useCart } from "../context/CartContext";
+import { useAuth } from "../context/AuthContext";
 import { ShoppingCart } from "./ShoppingCart";
+import NotificationBell from "./NotificationBell.jsx";
 
 export function Header() {
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   const { cartItems, totalItems, updateQuantity, removeItem } = useCart();
+  const { user } = useAuth();
   const location = useLocation();
 
   const navLinks = [
@@ -22,6 +25,9 @@ export function Header() {
     { path: "/about", label: "About" },
     { path: "/contact", label: "Contact" },
     { path: "/account", label: "Account" },
+    ...(user?.role === "ADMIN"
+      ? [{ path: "/admin/reports", label: "Reports" }]
+      : []),
   ];
 
   // Helper to check if a link is active
@@ -81,7 +87,10 @@ export function Header() {
 
             {/* Cart + Mobile Menu */}
             <div className="flex items-center gap-2">
-              
+
+              {/* Notifications */}
+              <NotificationBell />
+
               {/* Cart */}
               <motion.button
                 whileHover={{ scale: 1.05 }}
