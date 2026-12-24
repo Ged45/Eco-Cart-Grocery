@@ -4,9 +4,19 @@ import { ConfigService } from '@nestjs/config';
 import { AppModule } from './app.module';
 import { AllExceptionsFilter } from './common/filters/http-exception.filter';
 import { ResponseInterceptor } from './common/interceptors/response.interceptor';
+import { validateEnvironment } from './config/env.validation';
 
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
+  
+  // Validate environment configuration before starting
+  try {
+    validateEnvironment();
+  } catch (error) {
+    logger.error('Failed to start: Invalid environment configuration');
+    logger.error(error.message);
+    process.exit(1);
+  }
   
   const app = await NestFactory.create(AppModule, {
     logger: ['log', 'error', 'warn', 'debug', 'verbose'],
