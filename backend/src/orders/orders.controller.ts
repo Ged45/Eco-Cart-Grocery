@@ -126,6 +126,31 @@ export class OrdersController {
     );
   }
 
+  @Post('orders/:id/cancel')
+  async cancelOrder(
+    @Headers('x-user-id') userId?: string,
+    @Param('id') orderId?: string,
+  ) {
+    this.requireUser(userId);
+    if (!orderId || !isUuid(orderId)) {
+      throw new BadRequestException('Order id must be a UUID.');
+    }
+    // Ownership check first so other users' orders surface as 404.
+    await this.ordersService.getOrder(userId, orderId);
+    return toOrderDetail(
+      await this.ordersService.changeStatus(orderId, 'CANCELLED', {
+        userId,
+        isAdmin: false,
+      }),
+    );
+  }
+
+  @Post('orders/expire-pending')
+  async expirePendingOrders(@Headers('x-admin-id') adminId?: string) {
+    this.requireAdmin(adminId);
+    return this.ordersService.expirePendingOrders();
+  }
+
   private requireUser(userId: string | undefined): asserts userId is string {
     if (!userId || !isUuid(userId)) {
       throw new UnauthorizedException(

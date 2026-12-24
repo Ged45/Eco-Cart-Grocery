@@ -322,6 +322,34 @@ export class OrdersService {
     });
   }
 
+  async expirePendingOrders(
+    now: Date = new Date(),
+  ): Promise<{ expired: number; orderIds: string[] }> {
+    const stale = await this.prisma.order.findMany({
+      where: {
+        status: 'PENDING_PAYMENT',
+        reservationExpiresAt: { lte: now, not: null },
+      },
+      select: { id: true },
+      orderBy: { reservationExpiresAt: 'asc' },
+      take: 100,
+    });
+
+    const orderIds: string[] = [];
+    for (const order of stale) {
+      try {
+        await this.changeStatus(order.id, 'EXPIRED', {
+          userId: 'system-expiry',
+          isAdmin: true,
+        });
+        orderIds.push(order.id);
+      } catch {
+        // Another transition won concurrently; the next sweep retries.
+      }
+    }
+    return { expired: orderIds.length, orderIds };
+  }
+
   private requestHashFor(input: CreateOrderInput): string {
     const canonical = JSON.stringify({
       userId: input.userId,
