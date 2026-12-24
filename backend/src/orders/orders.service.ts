@@ -9,10 +9,12 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import {
   CreateOrderInput,
+  ListOrdersQuery,
   OrderActor,
   OrderStatusValue,
   validateCreateOrderInput,
 } from './orders.dto';
+import { OrderWithRelations } from './orders.response';
 
 // Pricing policy from the development guide (page 9): USD, 8% tax,
 // $5.99 shipping, free above $50. These constants stay central until the
@@ -33,10 +35,6 @@ const ALLOWED_FROM: Record<OrderStatusValue, OrderStatusValue[]> = {
   CANCELLED: ['PENDING_PAYMENT', 'CONFIRMED', 'PROCESSING'],
   EXPIRED: ['PENDING_PAYMENT'],
 };
-
-type OrderWithRelations = Prisma.OrderGetPayload<{
-  include: { items: true; payments: true };
-}>;
 
 @Injectable()
 export class OrdersService {
@@ -152,12 +150,24 @@ export class OrdersService {
     });
   }
 
-  async listOrders(userId: string): Promise<OrderWithRelations[]> {
-    return this.prisma.order.findMany({
-      where: { userId },
-      orderBy: { createdAt: 'desc' },
-      include: { items: true, payments: true },
-    });
+  async listOrders(
+    userId: string,
+    query: ListOrdersQuery,
+  ): Promise<{ total: number; orders: OrderWithRelations[] }> {
+    const where: Prisma.OrderWhereInput = query.status
+      ? { userId, status: query.status }
+      : { userId };
+    const [orders, total] = await this.prisma.$transaction([
+      this.prisma.order.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        skip: query.offset,
+        take: query.limit,
+        include: { items: true, payments: true },
+      }),
+      this.prisma.order.count({ where }),
+    ]);
+    return { orders, total };
   }
 
   async getOrder(userId: string, orderId: string): Promise<OrderWithRelations> {

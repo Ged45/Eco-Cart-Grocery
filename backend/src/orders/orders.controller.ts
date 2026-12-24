@@ -7,9 +7,16 @@ import {
   Param,
   Patch,
   Post,
+  Query,
   UnauthorizedException,
 } from '@nestjs/common';
-import { ORDER_STATUS_VALUES, OrderStatusValue, isUuid } from './orders.dto';
+import {
+  ORDER_STATUS_VALUES,
+  OrderStatusValue,
+  isUuid,
+  parseListOrdersQuery,
+} from './orders.dto';
+import { toOrderDetail, toOrderHistorySummary } from './orders.response';
 import { OrdersService } from './orders.service';
 
 // Temporary development identity bridge: customer requests carry x-user-id and
@@ -50,13 +57,23 @@ export class OrdersController {
       shippingAddress,
       idempotencyKey,
     });
-    return created.order;
+    return toOrderDetail(created.order);
   }
 
   @Get('orders')
-  async listOrders(@Headers('x-user-id') userId?: string) {
+  async listOrders(
+    @Headers('x-user-id') userId?: string,
+    @Query('limit') limit?: string,
+    @Query('offset') offset?: string,
+    @Query('status') status?: string,
+  ) {
     this.requireUser(userId);
-    return this.ordersService.listOrders(userId);
+    const query = parseListOrdersQuery({ limit, offset, status });
+    const page = await this.ordersService.listOrders(userId, query);
+    return {
+      total: page.total,
+      orders: page.orders.map((order) => toOrderHistorySummary(order)),
+    };
   }
 
   @Get('orders/:id')
@@ -68,7 +85,7 @@ export class OrdersController {
     if (!orderId || !isUuid(orderId)) {
       throw new BadRequestException('Order id must be a UUID.');
     }
-    return this.ordersService.getOrder(userId, orderId);
+    return toOrderDetail(await this.ordersService.getOrder(userId, orderId));
   }
 
   @Patch('orders/:id/status')
@@ -97,13 +114,15 @@ export class OrdersController {
       );
     }
 
-    return this.ordersService.changeStatus(
-      orderId,
-      status as OrderStatusValue,
-      {
-        userId: adminId as string,
-        isAdmin: true,
-      },
+    return toOrderDetail(
+      await this.ordersService.changeStatus(
+        orderId,
+        status as OrderStatusValue,
+        {
+          userId: adminId as string,
+          isAdmin: true,
+        },
+      ),
     );
   }
 

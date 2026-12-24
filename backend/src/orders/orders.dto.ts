@@ -21,6 +21,12 @@ export interface OrderActor {
   isAdmin: boolean;
 }
 
+export interface ListOrdersQuery {
+  limit: number;
+  offset: number;
+  status?: OrderStatusValue;
+}
+
 export const ORDER_STATUS_VALUES = [
   'PENDING_PAYMENT',
   'CONFIRMED',
@@ -95,4 +101,47 @@ export function validateCreateOrderInput(
   if (errors.length > 0) {
     throw new BadRequestException(errors.join(' '));
   }
+}
+
+export function parseListOrdersQuery(raw: {
+  limit?: string;
+  offset?: string;
+  status?: string;
+}): ListOrdersQuery {
+  const errors: string[] = [];
+
+  let limit = 20;
+  if (raw.limit !== undefined && raw.limit !== '') {
+    const parsed = Number(raw.limit);
+    if (!Number.isInteger(parsed) || parsed < 1 || parsed > 100) {
+      errors.push('limit must be an integer between 1 and 100.');
+    } else {
+      limit = parsed;
+    }
+  }
+
+  let offset = 0;
+  if (raw.offset !== undefined && raw.offset !== '') {
+    const parsed = Number(raw.offset);
+    if (!Number.isInteger(parsed) || parsed < 0) {
+      errors.push('offset must be a non-negative integer.');
+    } else {
+      offset = parsed;
+    }
+  }
+
+  let status: OrderStatusValue | undefined;
+  if (raw.status !== undefined && raw.status !== '') {
+    if (!(ORDER_STATUS_VALUES as readonly string[]).includes(raw.status)) {
+      errors.push(`status must be one of ${ORDER_STATUS_VALUES.join(', ')}.`);
+    } else {
+      status = raw.status as OrderStatusValue;
+    }
+  }
+
+  if (errors.length > 0) {
+    throw new BadRequestException(errors.join(' '));
+  }
+
+  return { limit, offset, status };
 }
