@@ -28,3 +28,24 @@ model User {
   @@index([role])
   @@map("users")
 }
+
+model Category {
+  id          String     @id @default(uuid())
+  name        String     @unique
+  slug        String     @unique
+  description String?
+  imageUrl    String?
+  isActive    Boolean    @default(true)
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  // Self-referential relationship for parent-child categories
+  parentId    String?
+  parent      Category?  @relation("CategoryToParent", fields: [parentId], references: [id], onDelete: SetNull)
+  children    Category[] @relation("CategoryToParent")
+
+  @@index([slug])
+  @@index([parentId])
+  @@index([isActive])
+  @@map("categories")
+}
