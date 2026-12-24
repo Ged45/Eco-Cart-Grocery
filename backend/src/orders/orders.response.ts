@@ -36,7 +36,34 @@ export interface OrderDetailResponse extends OrderHistoryItemResponse {
   }>;
 }
 
-// Customer-facing serializers: internal columns such as idempotencyKey,
+export interface AdminOrderSummaryResponse extends OrderHistoryItemResponse {
+  userId: string;
+  reservationExpiresAt: Date | null;
+}
+
+export interface AdminOrderDetailResponse extends OrderDetailResponse {
+  userId: string;
+}
+
+export function toAdminOrderSummary(
+  order: OrderWithRelations,
+): AdminOrderSummaryResponse {
+  return {
+    ...toOrderHistorySummary(order),
+    userId: order.userId,
+    reservationExpiresAt: order.reservationExpiresAt,
+  };
+}
+
+export function toAdminOrderDetail(
+  order: OrderWithRelations,
+): AdminOrderDetailResponse {
+  return {
+    ...toOrderDetail(order),
+    userId: order.userId,
+  };
+}
+
 // requestHash and stockReleasedAt are deliberately excluded.
 export function toOrderHistorySummary(
   order: OrderWithRelations,

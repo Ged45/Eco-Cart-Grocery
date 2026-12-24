@@ -109,6 +109,8 @@ const normaliseLocalOrder = (cartItems) => {
 export const CartProvider = ({ children }) => {
   const { user } = useAuth();
   const accountId = user?.accountId ?? null;
+  // Admins have no personal cart or order history — never load account state.
+  const isAdmin = user?.role === "ADMIN";
 
   const [cartItems, setCartItems] = useState([]);
   const [favoriteItems, setFavoriteItems] = useState([]);
@@ -118,6 +120,14 @@ export const CartProvider = ({ children }) => {
   const loadedForAccount = useRef(null);
 
   useEffect(() => {
+    // Admin accounts have no personal cart — always clear and skip loading.
+    if (isAdmin) {
+      loadedForAccount.current = null;
+      setCartItems([]);
+      setFavoriteItems([]);
+      setOrders([]);
+      return;
+    }
     loadedForAccount.current = accountId;
     if (!accountId) {
       setCartItems([]);
@@ -129,10 +139,28 @@ export const CartProvider = ({ children }) => {
     setCartItems(saved.cartItems);
     setFavoriteItems(saved.favoriteItems);
     setOrders(saved.orders);
-  }, [accountId]);
+  }, [accountId, isAdmin]);
+
+  // Sync the simulated user to Neon so the FK on Order is satisfied when
+  // a checkout is placed. Runs once per user session. No-op for admins.
+  useEffect(() => {
+    if (!user?.userId || isAdmin) return;
+    fetch(`${API_BASE}/auth/sync`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        id: user.userId,
+        email: user.email,
+        fullName: user.fullName ?? user.email,
+      }),
+    }).catch(() => {
+      // Backend unavailable — order will fall back to local simulation.
+    });
+  }, [user?.userId, isAdmin]);
 
   useEffect(() => {
-    if (!accountId || loadedForAccount.current !== accountId) return;
+    // Never persist state for admin accounts.
+    if (isAdmin || !accountId || loadedForAccount.current !== accountId) return;
     try {
       localStorage.setItem(
         accountStateKey(accountId),
@@ -141,7 +169,7 @@ export const CartProvider = ({ children }) => {
     } catch {
       // localStorage unavailable; state lives in memory only.
     }
-  }, [accountId, cartItems, favoriteItems, orders]);
+  }, [accountId, isAdmin, cartItems, favoriteItems, orders]);
 
   const addToCart = (product, quantity) => {
     setCartItems((prev) => {
@@ -194,7 +222,7 @@ export const CartProvider = ({ children }) => {
 
     // Attempt the backend when the user has a real UUID and all cart items
     // have a known seed mapping.
-    const userId = user?.userId; // set by auth module; undefined in simulated login
+    const userId = user?.userId; // stable UUID derived from email; synced to Neon on login
     const idempKey = idempotencyKey ?? `local-${Date.now()}`;
     const apiItems = snapshot
       .map((item) => ({

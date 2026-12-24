@@ -150,6 +150,36 @@ export class OrdersService {
     });
   }
 
+  async listAllOrders(
+    query: ListOrdersQuery,
+  ): Promise<{ total: number; orders: OrderWithRelations[] }> {
+    const where: Prisma.OrderWhereInput = query.status
+      ? { status: query.status }
+      : {};
+    const [orders, total] = await this.prisma.$transaction([
+      this.prisma.order.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        skip: query.offset,
+        take: query.limit,
+        include: { items: true, payments: true },
+      }),
+      this.prisma.order.count({ where }),
+    ]);
+    return { orders, total };
+  }
+
+  async getAnyOrder(orderId: string): Promise<OrderWithRelations> {
+    const order = await this.prisma.order.findUnique({
+      where: { id: orderId },
+      include: { items: true, payments: true },
+    });
+    if (!order) {
+      throw new NotFoundException(`Order ${orderId} was not found.`);
+    }
+    return order;
+  }
+
   async listOrders(
     userId: string,
     query: ListOrdersQuery,

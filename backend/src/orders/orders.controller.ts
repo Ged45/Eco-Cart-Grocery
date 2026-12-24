@@ -16,7 +16,12 @@ import {
   isUuid,
   parseListOrdersQuery,
 } from './orders.dto';
-import { toOrderDetail, toOrderHistorySummary } from './orders.response';
+import {
+  toAdminOrderDetail,
+  toAdminOrderSummary,
+  toOrderDetail,
+  toOrderHistorySummary,
+} from './orders.response';
 import { OrdersService } from './orders.service';
 
 // Temporary development identity bridge: customer requests carry x-user-id and
@@ -149,6 +154,34 @@ export class OrdersController {
   async expirePendingOrders(@Headers('x-admin-id') adminId?: string) {
     this.requireAdmin(adminId);
     return this.ordersService.expirePendingOrders();
+  }
+
+  @Get('admin/orders')
+  async listAllOrders(
+    @Headers('x-admin-id') adminId?: string,
+    @Query('limit') limit?: string,
+    @Query('offset') offset?: string,
+    @Query('status') status?: string,
+  ) {
+    this.requireAdmin(adminId);
+    const query = parseListOrdersQuery({ limit, offset, status });
+    const page = await this.ordersService.listAllOrders(query);
+    return {
+      total: page.total,
+      orders: page.orders.map((order) => toAdminOrderSummary(order)),
+    };
+  }
+
+  @Get('admin/orders/:id')
+  async getAnyOrder(
+    @Headers('x-admin-id') adminId?: string,
+    @Param('id') orderId?: string,
+  ) {
+    this.requireAdmin(adminId);
+    if (!orderId || !isUuid(orderId)) {
+      throw new BadRequestException('Order id must be a UUID.');
+    }
+    return toAdminOrderDetail(await this.ordersService.getAnyOrder(orderId));
   }
 
   private requireUser(userId: string | undefined): asserts userId is string {

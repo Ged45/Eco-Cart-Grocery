@@ -23,23 +23,30 @@ export function Login() {
 
     if (email && password) {
       // For demo purposes, simulate a distinct user per login email.
-      const localPart = email.split("@")[0];
+      const normalised = email.trim().toLowerCase();
+      const isAdmin =
+        normalised === "admin@ecocart.dev" ||
+        normalised === "admin@example.com";
+      const localPart = normalised.split("@")[0];
       const nameParts = localPart
         .split(/[._-]+/)
         .filter(Boolean)
         .map((part) => part.charAt(0).toUpperCase() + part.slice(1));
-      const firstName = nameParts[0] || "Eco";
-      const lastName = nameParts[1] || "Customer";
+      const firstName = isAdmin ? "Admin" : nameParts[0] || "Eco";
+      const lastName = isAdmin ? "EcoCart" : nameParts[1] || "Customer";
       const userData = {
         fullName: `${firstName} ${lastName}`,
-        email: email,
+        email: normalised,
         phone: "+1 (555) 123-4567",
-        firstName: firstName,
-        lastName: lastName,
+        firstName,
+        lastName,
+        role: isAdmin ? "ADMIN" : "CUSTOMER",
       };
 
       login(userData);
-      navigate("/");
+      // Use a microtask so the session is committed to state before the
+      // navigation guard on /admin reads isAdmin.
+      setTimeout(() => navigate(userData.role === "ADMIN" ? "/admin" : "/"), 0);
     } else {
       setError("Please enter valid credentials");
     }
@@ -182,6 +189,10 @@ export function Login() {
         {/* Footer */}
         <div className="mt-6 text-center text-sm text-gray-500">
           🔒 Your information is secure and encrypted
+        </div>
+        <div className="mt-3 text-center text-xs text-gray-400">
+          Admin demo: use <span className="font-mono">admin@ecocart.dev</span>{" "}
+          with any password
         </div>
       </motion.div>
     </div>

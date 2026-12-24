@@ -351,16 +351,49 @@ function Shipping({ form, onChange, onNext }) {
 
 /* ── Payment ── */
 function Payment({ onNext, onBack }) {
+  const [form, setForm] = useState({
+    card: "",
+    cardName: "",
+    expiry: "",
+    cvv: "",
+  });
+
+  const handleChange = (e) =>
+    setForm((prev) => ({ ...prev, [e.target.name]: e.target.value }));
+
   return (
     <div className="bg-white p-4 sm:p-6 rounded-xl shadow-sm space-y-4">
       <h3 className="font-semibold">Payment Information</h3>
 
-      <Field name="card" placeholder="Card Number" />
-      <Field name="cardName" placeholder="Cardholder Name" />
+      <Field
+        name="card"
+        placeholder="Card Number"
+        value={form.card}
+        onChange={handleChange}
+        maxLength={19}
+      />
+      <Field
+        name="cardName"
+        placeholder="Cardholder Name"
+        value={form.cardName}
+        onChange={handleChange}
+      />
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <Field name="expiry" placeholder="MM/YY" />
-        <Field name="cvv" placeholder="CVV" />
+        <Field
+          name="expiry"
+          placeholder="MM/YY"
+          value={form.expiry}
+          onChange={handleChange}
+          maxLength={5}
+        />
+        <Field
+          name="cvv"
+          placeholder="CVV"
+          value={form.cvv}
+          onChange={handleChange}
+          maxLength={4}
+        />
       </div>
 
       <div className="flex flex-col sm:flex-row gap-3">
@@ -423,7 +456,7 @@ function Review({ shippingForm, isPlacing, onBack, onPlaceOrder }) {
 }
 
 /* ── Field ── */
-function Field({ name, placeholder, value, onChange, error }) {
+function Field({ name, placeholder, value, onChange, error, maxLength }) {
   return (
     <div>
       <input
@@ -431,6 +464,7 @@ function Field({ name, placeholder, value, onChange, error }) {
         placeholder={placeholder}
         value={value ?? ""}
         onChange={onChange}
+        maxLength={maxLength}
         className={`w-full p-3 rounded-lg border ${
           error ? "border-red-500" : "border-gray-200"
         } focus:outline-none focus:ring-2 focus:ring-green-300`}
