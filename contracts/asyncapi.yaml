@@ -1,0 +1,162 @@
+asyncapi: '2.6.0'
+info:
+  title: Eco-Cart Product Catalogue Events
+  version: '1.0.0'
+  description: |
+    Asynchronous event contract emitted by the Product Catalogue module over RabbitMQ
+    topic exchange (`ecocart.events`) and mirrored in the Prisma `OutboxEvent` table.
+servers:
+  rabbitmq:
+    url: amqp://127.0.0.1:5672
+    protocol: amqp
+    description: Local Docker Compose RabbitMQ broker
+channels:
+  product.created:
+    description: Emitted when a product is created in the catalogue.
+    subscribe:
+      operationId: onProductCreated
+      message:
+        $ref: '#/components/messages/ProductLifecycleEvent'
+  product.updated:
+    description: Emitted when product details, pricing, or status are updated.
+    subscribe:
+      operationId: onProductUpdated
+      message:
+        $ref: '#/components/messages/ProductLifecycleEvent'
+  product.deleted:
+    description: Emitted when a product is removed from the catalogue.
+    subscribe:
+      operationId: onProductDeleted
+      message:
+        $ref: '#/components/messages/ProductLifecycleEvent'
+  product.stock.updated:
+    description: Emitted whenever stock changes via admin adjustment, reservation, or release.
+    subscribe:
+      operationId: onProductStockUpdated
+      message:
+        $ref: '#/components/messages/StockUpdatedEvent'
+  product.stock.low:
+    description: Emitted when active product stock falls at or below LOW_STOCK_THRESHOLD.
+    subscribe:
+      operationId: onProductStockLow
+      message:
+        $ref: '#/components/messages/LowStockEvent'
+components:
+  messages:
+    ProductLifecycleEvent:
+      name: ProductLifecycleEvent
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/ProductLifecycleEnvelope'
+    StockUpdatedEvent:
+      name: StockUpdatedEvent
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/StockUpdatedEnvelope'
+    LowStockEvent:
+      name: LowStockEvent
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/LowStockEnvelope'
+  schemas:
+    EventEnvelopeBase:
+      type: object
+      required: [eventId, eventType, occurredAt, producer, version, data]
+      properties:
+        eventId:
+          type: string
+          format: uuid
+        eventType:
+          type: string
+          enum:
+            - product.created
+            - product.updated
+            - product.deleted
+            - product.stock.updated
+            - product.stock.low
+        occurredAt:
+          type: string
+          format: date-time
+        producer:
+          type: string
+          const: product-catalogue-module
+        version:
+          type: integer
+          const: 1
+    ProductLifecycleEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/EventEnvelopeBase'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/ProductEventData'
+    StockUpdatedEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/EventEnvelopeBase'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/StockUpdatedData'
+    LowStockEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/EventEnvelopeBase'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/LowStockData'
+    ProductEventData:
+      type: object
+      required: [productId, slug, name, priceCents, unit, stock, organic, categoryId, isActive]
+      properties:
+        productId:
+          type: string
+          format: uuid
+        slug:
+          type: string
+        name:
+          type: string
+        priceCents:
+          type: integer
+        unit:
+          type: string
+        stock:
+          type: integer
+        organic:
+          type: boolean
+        categoryId:
+          type: string
+          format: uuid
+        isActive:
+          type: boolean
+    StockUpdatedData:
+      type: object
+      required: [productId, slug, previousStock, newStock, delta, reason]
+      properties:
+        productId:
+          type: string
+          format: uuid
+        slug:
+          type: string
+        previousStock:
+          type: integer
+        newStock:
+          type: integer
+        delta:
+          type: integer
+        reason:
+          type: string
+    LowStockData:
+      type: object
+      required: [productId, slug, name, stock, threshold]
+      properties:
+        productId:
+          type: string
+          format: uuid
+        slug:
+          type: string
+        name:
+          type: string
+        stock:
+          type: integer
+        threshold:
+          type: integer
