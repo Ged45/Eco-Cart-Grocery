@@ -2,14 +2,54 @@ import { Link } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { ShoppingBag, Minus, Plus, Trash2, ArrowRight } from "lucide-react";
 import { useCart } from "../context/CartContext";
+import { formatCents } from "../utils/currency";
 
 export default function CartPage() {
-  const { cartItems, updateQuantity, removeItem, totalItems } = useCart();
+  const {
+    cartItems,
+    updateQuantity,
+    removeItem,
+    totalItems,
+    cartAuthenticated,
+    cartLoading,
+    cartMutating,
+    cartError,
+    quote,
+    refreshCart,
+  } = useCart();
 
-  const totalPrice = cartItems.reduce(
-    (sum, item) => sum + (item?.price ?? 0) * (item?.quantity ?? 0),
-    0
-  );
+  if (cartLoading) {
+    return (
+      <div className="min-h-screen bg-green-50 px-4 py-16 text-center text-gray-600" role="status">
+        Loading your cart…
+      </div>
+    );
+  }
+
+  if (cartError || !cartAuthenticated) {
+    return (
+      <div className="min-h-screen bg-green-50 px-4 sm:px-6 lg:px-20 py-16">
+        <div className="mx-auto max-w-xl rounded-xl bg-white p-8 text-center shadow">
+          <h2 className="mb-3 text-2xl font-bold text-gray-900">Cart unavailable</h2>
+          <p className="mb-6 text-red-700" role="alert">
+            {cartError || "Sign in with an authenticated account to access your cart. The KAN-1 JWT integration is not available yet."}
+          </p>
+          {cartAuthenticated ? (
+            <button
+              onClick={refreshCart}
+              className="rounded-lg bg-green-600 px-6 py-3 font-semibold text-white hover:bg-green-700"
+            >
+              Retry
+            </button>
+          ) : (
+            <Link to="/login" className="rounded-lg bg-green-600 px-6 py-3 font-semibold text-white hover:bg-green-700">
+              Sign in
+            </Link>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   if (cartItems.length === 0) {
     return (
@@ -43,9 +83,9 @@ export default function CartPage() {
     );
   }
 
-  const shippingCost = 5.99;
-  const tax = (totalPrice || 0) * 0.08;
-  const finalTotal = (totalPrice || 0) + shippingCost + tax;
+  const unavailableItems = cartItems.some((item) => !item.available);
+  const canCheckout = quote && !unavailableItems && !cartMutating;
+  const quoteLines = new Map((quote?.lines || []).map((line) => [line.itemId, line]));
 
   return (
     <div className="bg-green-50 min-h-screen px-4 sm:px-6 md:px-10 lg:px-20 xl:px-32 py-8">
@@ -91,18 +131,19 @@ export default function CartPage() {
                     <div className="flex justify-between items-start mb-2">
                       <div>
                         <Link
-                          to={`/product/${item.id}`}
+                          to={`/product/${item.productId}`}
                           className="font-semibold text-gray-900 hover:text-green-600 transition-colors"
                         >
                           {item.name}
                         </Link>
 
-                        <p className="text-sm text-gray-500">{item.category}</p>
+                        {item.category && <p className="text-sm text-gray-500">{item.category}</p>}
                       </div>
 
                       <button
+                        disabled={cartMutating}
                         onClick={() => removeItem(item.id)}
-                        className="text-gray-400 hover:text-red-600 transition-colors p-2"
+                        className="text-gray-400 hover:text-red-600 transition-colors p-2 disabled:opacity-50"
                       >
                         <Trash2 className="w-5 h-5" />
                       </button>
@@ -112,6 +153,7 @@ export default function CartPage() {
                       {/* Quantity Controls */}
                       <div className="flex items-center border border-gray-300 rounded-lg">
                         <button
+                          disabled={cartMutating}
                           onClick={() => {
                             if (item.quantity === 1) {
                               removeItem(item.id);
@@ -119,7 +161,7 @@ export default function CartPage() {
                               updateQuantity(item.id, -1);
                             }
                           }}
-                          className="p-2 hover:bg-gray-100"
+                          className="p-2 hover:bg-gray-100 disabled:opacity-50"
                         >
                           <Minus className="w-4 h-4" />
                         </button>
@@ -129,8 +171,9 @@ export default function CartPage() {
                         </span>
 
                         <button
+                          disabled={cartMutating}
                           onClick={() => updateQuantity(item.id, 1)}
-                          className="p-2 hover:bg-gray-100"
+                          className="p-2 hover:bg-gray-100 disabled:opacity-50"
                         >
                           <Plus className="w-4 h-4" />
                         </button>
@@ -139,7 +182,9 @@ export default function CartPage() {
                       {/* Price */}
                       <div className="text-right">
                         <p className="font-bold text-gray-900">
-                          ${(item.price * item.quantity).toFixed(2)}
+                          {quoteLines.has(item.id)
+                            ? formatCents(quoteLines.get(item.id).lineTotalCents, quote.currency)
+                            : "—"}
                         </p>
 
                         <p className="text-sm text-gray-500">
@@ -152,6 +197,15 @@ export default function CartPage() {
               </motion.div>
             ))}
           </AnimatePresence>
+
+          {cartError && (
+            <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-red-700" role="alert">
+              <p>{cartError}</p>
+              <button onClick={refreshCart} className="mt-2 font-semibold underline">
+                Retry
+              </button>
+            </div>
+          )}
 
           {/* Continue Shopping */}
           <Link to="/">
@@ -181,7 +235,7 @@ export default function CartPage() {
                 <span>Subtotal</span>
 
                 <span className="font-semibold">
-                  ${(totalPrice || 0).toFixed(2)}
+                  {quote ? formatCents(quote.subtotalCents, quote.currency) : "—"}
                 </span>
               </div>
 
@@ -189,35 +243,54 @@ export default function CartPage() {
                 <span>Shipping</span>
 
                 <span className="font-semibold">
-                  ${shippingCost.toFixed(2)}
+                  {quote ? formatCents(quote.shippingCents, quote.currency) : "—"}
                 </span>
               </div>
 
               <div className="flex justify-between text-gray-600">
                 <span>Tax (8%)</span>
 
-                <span className="font-semibold">${(tax || 0).toFixed(2)}</span>
+                <span className="font-semibold">
+                  {quote ? formatCents(quote.taxCents, quote.currency) : "—"}
+                </span>
               </div>
 
               <div className="border-t pt-3">
                 <div className="flex justify-between text-lg font-bold text-gray-900">
                   <span>Total</span>
 
-                  <span>${(finalTotal || 0).toFixed(2)}</span>
+                  <span>{quote ? formatCents(quote.totalCents, quote.currency) : "—"}</span>
                 </div>
               </div>
             </div>
 
-            <Link to="/checkout">
-              <motion.button
-                whileHover={{ scale: 1.02 }}
-                whileTap={{ scale: 0.98 }}
-                className="w-full bg-green-600 text-white py-4 rounded-lg font-semibold hover:bg-green-700 transition-colors flex items-center justify-center gap-2"
+            {unavailableItems && (
+              <p className="mb-3 text-sm text-red-700" role="alert">
+                Remove unavailable products before checkout.
+              </p>
+            )}
+
+            {canCheckout ? (
+              <Link to="/checkout">
+                <motion.button
+                  whileHover={{ scale: 1.02 }}
+                  whileTap={{ scale: 0.98 }}
+                  className="w-full bg-green-600 text-white py-4 rounded-lg font-semibold hover:bg-green-700 transition-colors flex items-center justify-center gap-2"
+                >
+                  Proceed to Checkout
+                  <ArrowRight className="w-5 h-5" />
+                </motion.button>
+              </Link>
+            ) : (
+              <button
+                type="button"
+                disabled
+                className="w-full bg-green-600 text-white py-4 rounded-lg font-semibold flex items-center justify-center gap-2 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 Proceed to Checkout
                 <ArrowRight className="w-5 h-5" />
-              </motion.button>
-            </Link>
+              </button>
+            )}
           </motion.div>
         </div>
       </div>

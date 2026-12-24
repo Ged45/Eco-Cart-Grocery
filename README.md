@@ -86,6 +86,17 @@ The API base path is `http://localhost:3000/api/v1`; the current health
 endpoint is `http://localhost:3000/api/v1/health`. The health route currently
 reports process status only; it does not verify database or broker readiness.
 
+### Frontend cart and checkout API
+
+Set `VITE_API_BASE_URL` to the backend origin or its `/api/v1` base. The
+frontend adds `/api/v1` only when it is not already present. Protected
+requests send a Bearer token only after the auth provider calls
+`login(userData, accessToken)` with the JWT returned by the authentication
+service. The current demo login does not issue a JWT, so cart and checkout
+requests stay unavailable rather than bypassing authentication. Product IDs
+sent to the cart API must be the catalogue's stable UUIDs; local demo product
+IDs are not valid backend product IDs.
+
 ## Teammate onboarding
 
 1. Get access to the repository and, if using Neon, ask the project admin for

@@ -10,7 +10,9 @@ const ProductDetail = () => {
   const { productId } = useParams();
   const navigate = useNavigate();
   const [quantity, setQuantity] = useState(1);
-  const { addToCart } = useCart();
+  const [isAdding, setIsAdding] = useState(false);
+  const [addError, setAddError] = useState("");
+  const { addToCart, cartMutating } = useCart();
   const { isLoggedIn } = useAuth();
 
   const product = MOCK_PRODUCTS.find((p) => p.id === String(productId));
@@ -18,12 +20,16 @@ const ProductDetail = () => {
 
   const handleIncrement = () => setQuantity((q) => q + 1);
   const handleDecrement = () => setQuantity((q) => Math.max(1, q - 1));
-  const handleAddToCart = () => {
+  const handleAddToCart = async () => {
     if (!isLoggedIn) {
       navigate("/login");
       return;
     }
-    addToCart(product, quantity);
+    setIsAdding(true);
+    setAddError("");
+    const result = await addToCart(product, quantity);
+    if (!result.ok) setAddError(result.error || "Unable to add this product.");
+    setIsAdding(false);
   };
 
   useEffect(() => {
@@ -132,17 +138,18 @@ const ProductDetail = () => {
             </div>
 
             <button 
-              disabled={isOutOfStock}
+              disabled={isOutOfStock || isAdding || cartMutating}
               onClick={handleAddToCart}
               className={`w-full py-3 rounded-xl font-bold text-sm transition-all flex items-center justify-center gap-2 ${
                 isOutOfStock 
                 ? 'bg-slate-200 text-slate-400 cursor-not-allowed' 
-                : 'bg-green-500 hover:bg-green-600 text-white shadow-md shadow-green-100 active:scale-[0.98]'
+                : 'bg-green-500 hover:bg-green-600 text-white shadow-md shadow-green-100 active:scale-[0.98] disabled:opacity-50'
               }`}
             >
               <ShoppingCart size={16} />
-              {isOutOfStock ? 'Unavailable' : 'Add to Cart'}
+              {isAdding ? 'Adding…' : isOutOfStock ? 'Unavailable' : 'Add to Cart'}
             </button>
+            {addError && <p className="mt-3 text-sm text-red-600" role="alert">{addError}</p>}
           </div>
         </div>
       </div>
