@@ -1,0 +1,91 @@
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  Headers,
+  Param,
+  Patch,
+  UnauthorizedException,
+} from '@nestjs/common';
+import { ORDER_STATUS_VALUES, OrderStatusValue, isUuid } from './orders.dto';
+import { OrdersService } from './orders.service';
+
+// Temporary development identity bridge: customer requests carry x-user-id and
+// administrative requests carry x-admin-id until the JWT guard from the auth
+// module (KAN-1) replaces these headers with bearer-token claims.
+
+@Controller()
+export class OrdersController {
+  constructor(private readonly ordersService: OrdersService) {}
+
+  @Get('orders')
+  async listOrders(@Headers('x-user-id') userId?: string) {
+    this.requireUser(userId);
+    return this.ordersService.listOrders(userId);
+  }
+
+  @Get('orders/:id')
+  async getOrder(
+    @Headers('x-user-id') userId?: string,
+    @Param('id') orderId?: string,
+  ) {
+    this.requireUser(userId);
+    if (!orderId || !isUuid(orderId)) {
+      throw new BadRequestException('Order id must be a UUID.');
+    }
+    return this.ordersService.getOrder(userId, orderId);
+  }
+
+  @Patch('orders/:id/status')
+  async changeStatus(
+    @Headers('x-admin-id') adminId?: string,
+    @Param('id') orderId?: string,
+    @Body() body?: unknown,
+  ) {
+    this.requireAdmin(adminId);
+    if (!orderId || !isUuid(orderId)) {
+      throw new BadRequestException('Order id must be a UUID.');
+    }
+
+    const status =
+      typeof body === 'object' &&
+      body !== null &&
+      typeof (body as { status?: unknown }).status === 'string'
+        ? (body as { status: string }).status
+        : undefined;
+    if (
+      !status ||
+      !(ORDER_STATUS_VALUES as readonly string[]).includes(status)
+    ) {
+      throw new BadRequestException(
+        `status must be one of ${ORDER_STATUS_VALUES.join(', ')}.`,
+      );
+    }
+
+    return this.ordersService.changeStatus(
+      orderId,
+      status as OrderStatusValue,
+      {
+        userId: adminId as string,
+        isAdmin: true,
+      },
+    );
+  }
+
+  private requireUser(userId: string | undefined): asserts userId is string {
+    if (!userId || !isUuid(userId)) {
+      throw new UnauthorizedException(
+        'Provide the authenticated user id in the x-user-id header.',
+      );
+    }
+  }
+
+  private requireAdmin(adminId: string | undefined): asserts adminId is string {
+    if (!adminId || !isUuid(adminId)) {
+      throw new UnauthorizedException(
+        'Provide the administrator id in the x-admin-id header.',
+      );
+    }
+  }
+}
