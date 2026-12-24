@@ -5,6 +5,7 @@ import { APP_GUARD } from '@nestjs/core';
 import { PrismaModule } from './prisma/prisma.module';
 import { AuthModule } from './auth/auth.module';
 import { AccessModule } from './access/access.module';
+import { UsersModule } from './users/users.module';
 
 @Module({
   imports: [
@@ -19,6 +20,7 @@ import { AccessModule } from './access/access.module';
     PrismaModule,
     AuthModule,
     AccessModule,
+    UsersModule,
   ],
   controllers: [],
   providers: [
