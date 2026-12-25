@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import AdminNav from "../components/AdminNav";
 
 const API_BASE =
   import.meta.env.VITE_API_BASE_URL ?? "http://localhost:3000/api/v1";
@@ -80,7 +81,7 @@ function formatDate(dateStr) {
 }
 
 // ── Detail slide-over ────────────────────────────────────────────────────────
-function OrderDetail({ order, adminId, onClose, onStatusChange }) {
+function OrderDetail({ order, adminId, accessToken, onClose, onStatusChange }) {
   const [updating, setUpdating] = useState(false);
   const [updateError, setUpdateError] = useState(null);
   const nextStatuses = NEXT_STATUSES[order.status] ?? [];
@@ -93,6 +94,7 @@ function OrderDetail({ order, adminId, onClose, onStatusChange }) {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
+          ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
           "x-admin-id": adminId,
         },
         body: JSON.stringify({ status: newStatus }),
@@ -310,7 +312,7 @@ function Row({ label, value, bold }) {
 // ── Main admin page ──────────────────────────────────────────────────────────
 export function AdminPage() {
   const navigate = useNavigate();
-  const { user, isAdmin, sessionReady, logout } = useAuth();
+  const { user, isAdmin, sessionReady, logout, accessToken } = useAuth();
 
   // Guard — redirect non-admins once session is settled.
   useEffect(() => {
@@ -347,7 +349,10 @@ export function AdminPage() {
         });
         if (status !== "ALL") params.set("status", status);
         const res = await fetch(`${API_BASE}/admin/orders?${params}`, {
-          headers: { "x-admin-id": adminId },
+          headers: {
+            ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+            "x-admin-id": adminId,
+          },
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
@@ -360,14 +365,17 @@ export function AdminPage() {
         if (id === fetchRef.current) setLoading(false);
       }
     },
-    [adminId],
+    [adminId, accessToken],
   );
 
   // Fetch order detail when selected from the list.
   const openDetail = async (summaryOrder) => {
     try {
       const res = await fetch(`${API_BASE}/admin/orders/${summaryOrder.id}`, {
-        headers: { "x-admin-id": adminId },
+        headers: {
+          ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+          "x-admin-id": adminId,
+        },
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       setSelectedOrder(await res.json());
@@ -401,7 +409,10 @@ export function AdminPage() {
     try {
       const res = await fetch(`${API_BASE}/orders/expire-pending`, {
         method: "POST",
-        headers: { "x-admin-id": adminId },
+        headers: {
+          ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+          "x-admin-id": adminId,
+        },
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
@@ -451,6 +462,7 @@ export function AdminPage() {
             </button>
           </div>
         </div>
+        <AdminNav />
       </div>
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
@@ -651,6 +663,7 @@ export function AdminPage() {
               key="detail"
               order={selectedOrder}
               adminId={adminId}
+              accessToken={accessToken}
               onClose={() => setSelectedOrder(null)}
               onStatusChange={handleDetailStatusChange}
             />

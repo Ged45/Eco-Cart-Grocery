@@ -1,0 +1,12 @@
+node_modules
+dist
+coverage
+.git
+.github
+backend
+output
+screenshots
+.cloud-attachments
+.env
+.env.*
+!.env.example

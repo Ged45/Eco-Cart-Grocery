@@ -146,6 +146,14 @@ export class OrdersService {
         },
       });
 
+      await this.recordHistory(tx, {
+        orderId: order.id,
+        fromStatus: null,
+        toStatus: 'PENDING_PAYMENT',
+        changedBy: typed.userId,
+        note: 'Order created at checkout',
+      });
+
       return { order, replayed: false };
     });
   }
@@ -256,6 +264,14 @@ export class OrdersService {
         },
       });
 
+      await this.recordHistory(tx, {
+        orderId: order.id,
+        fromStatus: 'PENDING_PAYMENT',
+        toStatus: 'CONFIRMED',
+        changedBy: 'payment-verification',
+        note: `Payment ${paymentAttemptKey} succeeded`,
+      });
+
       return order;
     });
   }
@@ -348,8 +364,49 @@ export class OrdersService {
         },
       });
 
+      await this.recordHistory(tx, {
+        orderId: result.id,
+        fromStatus: order.status,
+        toStatus: target,
+        changedBy: actor.userId,
+        note: actor.isAdmin ? 'Status changed by admin' : 'Status changed by customer',
+      });
+
       return result;
     });
+  }
+
+  async getStatusHistory(orderId: string, userId?: string) {
+    if (userId) {
+      await this.getOrder(userId, orderId);
+    } else {
+      await this.getAnyOrder(orderId);
+    }
+    return this.prisma.orderStatusHistory.findMany({
+      where: { orderId },
+      orderBy: { createdAt: 'asc' },
+    });
+  }
+
+  private async recordHistory(
+    tx: Prisma.TransactionClient,
+    data: {
+      orderId: string;
+      fromStatus: OrderStatusValue | null;
+      toStatus: OrderStatusValue;
+      changedBy: string;
+      note: string;
+    },
+  ): Promise<void> {
+    // Guard keeps older test doubles without the new delegate working.
+    const delegate = (
+      tx as unknown as {
+        orderStatusHistory?: {
+          create: (args: { data: typeof data }) => Promise<unknown>;
+        };
+      }
+    ).orderStatusHistory;
+    await delegate?.create({ data });
   }
 
   async expirePendingOrders(

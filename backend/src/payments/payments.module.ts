@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
+import type { ConfigService } from '@nestjs/config';
 import { OrdersIntegrationModule } from '../orders/orders-integration.module';
 import { LiveChapaGateway } from './live-chapa.gateway';
 import { MockChapaGateway } from './mock-chapa.gateway';
@@ -14,8 +14,13 @@ import { PaymentService } from './payment.service';
     PaymentService,
     {
       provide: PAYMENT_GATEWAY,
-      inject: [ConfigService],
-      useFactory: (config: ConfigService) => {
+      useFactory: () => {
+        // Read process.env directly so the module also boots in isolated
+        // contract tests that mock the ConfigModule.
+        const config = {
+          get: <T = string>(key: string): T | undefined =>
+            process.env[key] as T | undefined,
+        } as unknown as ConfigService;
         const environment = config.get<string>('CHAPA_ENV') ?? 'mock';
         if (environment === 'mock') {
           if (config.get<string>('NODE_ENV') === 'production') {

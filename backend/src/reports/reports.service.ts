@@ -1,5 +1,5 @@
 import { Injectable, BadRequestException } from '@nestjs/common';
-import { PrismaService } from '../prisma/prisma.service.js';
+import { PrismaService } from '../prisma/prisma.service';
 import type { OrderStatus } from '@prisma/client';
 
 export interface ReportFilters {
@@ -16,6 +16,12 @@ export class ReportsService {
   constructor(private readonly prisma: PrismaService) {}
 
   private validateDateRange(startDate?: Date, endDate?: Date): void {
+    if (
+      (startDate && Number.isNaN(startDate.getTime())) ||
+      (endDate && Number.isNaN(endDate.getTime()))
+    ) {
+      throw new BadRequestException('Report dates must be valid ISO dates.');
+    }
     if (startDate && endDate && startDate > endDate) {
       throw new BadRequestException('startDate must be before endDate');
     }
@@ -232,5 +238,61 @@ export class ReportsService {
     ]);
 
     return { orders, total, page, limit };
+  }
+
+  async getPaymentReport(filters: ReportFilters) {
+    this.validateDateRange(filters.startDate, filters.endDate);
+    const orderWhere = this.buildOrderWhere(filters);
+    const where = { order: orderWhere };
+
+    const [groups, recentPayments, ordersInRange] = await Promise.all([
+      this.prisma.paymentTransaction.groupBy({
+        by: ['status'],
+        where,
+        _count: { _all: true },
+        _sum: { amountCents: true },
+      }),
+      this.prisma.paymentTransaction.findMany({
+        where,
+        include: {
+          order: {
+            select: {
+              id: true,
+              userId: true,
+              status: true,
+              user: { select: { email: true, fullName: true } },
+            },
+          },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 50,
+      }),
+      this.prisma.order.count({ where: orderWhere }),
+    ]);
+
+    const byStatus: Record<string, { count: number; amountCents: number }> = {
+      PENDING: { count: 0, amountCents: 0 },
+      SUCCEEDED: { count: 0, amountCents: 0 },
+      FAILED: { count: 0, amountCents: 0 },
+    };
+    for (const group of groups) {
+      byStatus[group.status] = {
+        count: group._count?._all ?? 0,
+        amountCents: group._sum?.amountCents ?? 0,
+      };
+    }
+
+    const resolved = byStatus.SUCCEEDED.count + byStatus.FAILED.count;
+    const successRate =
+      resolved > 0
+        ? Math.round((byStatus.SUCCEEDED.count / resolved) * 100)
+        : 0;
+
+    return {
+      ordersInRange,
+      byStatus,
+      successRate,
+      recentPayments,
+    };
   }
 }

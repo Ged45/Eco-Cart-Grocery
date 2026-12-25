@@ -26,9 +26,10 @@ let adminId: string;
 let orderId: string;
 let startedAt: Date;
 
-// Two products from the seed that always exist.
-const P1 = '4d56d630-98f2-4085-9c92-63c2a4245237'; // Organic Bananas   99 ¢
-const P11 = 'd4331041-898c-499e-9061-c1687ecb9927'; // Bell Peppers      $1.29
+// Seed products are resolved by legacyId in beforeAll so the test works on
+// any database created by the current seed script.
+let P1 = ''; // Organic Bananas   99 ¢
+let P11 = ''; // Bell Peppers      $1.29
 
 const SHIPPING = {
   fullName: 'Integration Buyer',
@@ -51,6 +52,15 @@ beforeAll(async () => {
 
   prisma = app.get(PrismaService);
   startedAt = new Date();
+
+  const banana = await prisma.product.findUniqueOrThrow({
+    where: { legacyId: '1' },
+  });
+  const peppers = await prisma.product.findUniqueOrThrow({
+    where: { legacyId: '11' },
+  });
+  P1 = banana.id;
+  P11 = peppers.id;
 
   // Create throwaway customer and admin users directly in Prisma.
   const customer = await prisma.user.create({

@@ -16,6 +16,15 @@ import Categories from "./pages/categories";
 import AboutPage from "./pages/about";
 
 import AdminPage from "./pages/admin";
+import AdminReports from "./pages/admin-reports";
+import AdminShell from "./components/AdminShell";
+import {
+  AdminCategories,
+  AdminNotifications,
+  AdminPayments,
+  AdminProducts,
+  AdminUsers,
+} from "./pages/admin-panels";
 
 const router = createBrowserRouter([
   {
@@ -33,6 +42,19 @@ const router = createBrowserRouter([
       { path: "/cart", element: <Cart /> },
       { path: "/about", element: <AboutPage /> },
       { path: "/admin", element: <AdminPage /> },
+      {
+        path: "/admin/reports",
+        element: (
+          <AdminShell title="Sales Reports">
+            <AdminReports />
+          </AdminShell>
+        ),
+      },
+      { path: "/admin/products", element: <AdminProducts /> },
+      { path: "/admin/categories", element: <AdminCategories /> },
+      { path: "/admin/payments", element: <AdminPayments /> },
+      { path: "/admin/users", element: <AdminUsers /> },
+      { path: "/admin/notifications", element: <AdminNotifications /> },
     ],
   },
 ]);

@@ -39,6 +39,7 @@ model User {
   id           String         @id @default(uuid()) @db.Uuid
   fullName     String
   email        String         @unique
+  phone        String?
   passwordHash String
   role         Role           @default(CUSTOMER)
   isActive     Boolean        @default(true)
@@ -116,6 +117,7 @@ model Order {
   stockReleasedAt DateTime?
   items           OrderItem[]
   payments        PaymentTransaction[]
+  statusHistory   OrderStatusHistory[]
   createdAt       DateTime             @default(now())
   updatedAt       DateTime             @updatedAt
   @@unique([userId, idempotencyKey])
@@ -151,11 +153,23 @@ model PaymentTransaction {
   @@index([orderId])
 }
 
+model OrderStatusHistory {
+  id         String       @id @default(uuid()) @db.Uuid
+  orderId    String       @db.Uuid
+  order      Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  fromStatus OrderStatus?
+  toStatus   OrderStatus
+  changedBy  String?
+  note       String?
+  createdAt  DateTime     @default(now())
+  @@index([orderId, createdAt])
+}
+
 model Notification {
   id        String    @id @default(uuid()) @db.Uuid
   userId    String    @db.Uuid
   user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  eventId   String    @db.Uuid
+  eventId   String
   message   String
   readAt    DateTime?
   createdAt DateTime  @default(now())

@@ -14,9 +14,10 @@ Check
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 
+
 export function Signup() {
 const navigate = useNavigate();
-  const { login } = useAuth();
+  const { register } = useAuth();
 
 const [formData, setFormData] = useState({
 fullName: '',
@@ -89,22 +90,19 @@ e.preventDefault();
 if (!validateForm()) return;
 
 setIsLoading(true);
-
-await new Promise(resolve => setTimeout(resolve, 1500));
-
-    navigate('/login');
-    // Store user data and log them in
-    const userData = {
-      fullName: formData.fullName,
-      email: formData.email,
-      phone: formData.phone,
-      firstName: formData.fullName.split(' ')[0],
-      lastName: formData.fullName.split(' ').slice(1).join(' ')
-    };
-
-    login(userData);
-    navigate('/');
-setIsLoading(false);
+try {
+  const session = await register({
+    fullName: formData.fullName.trim(),
+    email: formData.email.trim(),
+    phone: formData.phone.trim(),
+    password: formData.password,
+  });
+  navigate(session.user.role === 'ADMIN' ? '/admin' : '/');
+} catch (err) {
+  setErrors({ submit: err.message || 'Could not create the account.' });
+} finally {
+  setIsLoading(false);
+}
 };
 
 return (
@@ -213,6 +211,11 @@ onChange={(e) => setAgreedToTerms(e.target.checked)}
 I agree to terms
 </label>
 {errors.terms && <p className="text-red-500 text-sm">{errors.terms}</p>}
+{errors.submit && (
+<div className="bg-red-50 border border-red-200 text-red-600 px-4 py-3 rounded-lg text-sm">
+{errors.submit}
+</div>
+)}
 
 {/* Submit */}
 <button

@@ -6,7 +6,7 @@ import { useAuth } from "../context/AuthContext";
 
 export function Login() {
   const navigate = useNavigate();
-  const { login } = useAuth();
+  const { signIn } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -16,42 +16,22 @@ export function Login() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
-    setIsLoading(true);
-
-    // Simulate API call
-    await new Promise((resolve) => setTimeout(resolve, 1000));
-
-    if (email && password) {
-      // For demo purposes, simulate a distinct user per login email.
-      const normalised = email.trim().toLowerCase();
-      const isAdmin =
-        normalised === "admin@ecocart.dev" ||
-        normalised === "admin@example.com";
-      const localPart = normalised.split("@")[0];
-      const nameParts = localPart
-        .split(/[._-]+/)
-        .filter(Boolean)
-        .map((part) => part.charAt(0).toUpperCase() + part.slice(1));
-      const firstName = isAdmin ? "Admin" : nameParts[0] || "Eco";
-      const lastName = isAdmin ? "EcoCart" : nameParts[1] || "Customer";
-      const userData = {
-        fullName: `${firstName} ${lastName}`,
-        email: normalised,
-        phone: "+1 (555) 123-4567",
-        firstName,
-        lastName,
-        role: isAdmin ? "ADMIN" : "CUSTOMER",
-      };
-
-      login(userData);
-      // Use a microtask so the session is committed to state before the
-      // navigation guard on /admin reads isAdmin.
-      setTimeout(() => navigate(userData.role === "ADMIN" ? "/admin" : "/"), 0);
-    } else {
-      setError("Please enter valid credentials");
+    if (!email.trim() || !password) {
+      setError("Please enter your email and password.");
+      return;
     }
-
-    setIsLoading(false);
+    setIsLoading(true);
+    try {
+      const session = await signIn(email.trim(), password);
+      setTimeout(
+        () => navigate(session.user.role === "ADMIN" ? "/admin" : "/"),
+        0
+      );
+    } catch (err) {
+      setError(err.message || "Login failed. Check your email and password.");
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (

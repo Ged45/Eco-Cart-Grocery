@@ -1,9 +1,12 @@
 import { Module } from '@nestjs/common';
-import { NotificationsService } from './notifications.service.js';
-import { BrevoEmailService } from './brevo-email.service.js';
-import { OutboxService } from './outbox.service.js';
-import { OutboxProcessor } from './outbox.processor.js';
-import { NotificationsController } from './notifications.controller.js';
+import { BrevoEmailService } from './brevo-email.service';
+import {
+  AdminNotificationsController,
+  NotificationsController,
+} from './notifications.controller';
+import { NotificationsService } from './notifications.service';
+import { OutboxProcessor } from './outbox.processor';
+import { OutboxService } from './outbox.service';
 
 @Module({
   providers: [
@@ -12,7 +15,7 @@ import { NotificationsController } from './notifications.controller.js';
     OutboxService,
     OutboxProcessor,
   ],
-  controllers: [NotificationsController],
-  exports: [NotificationsService, OutboxService],
+  controllers: [NotificationsController, AdminNotificationsController],
+  exports: [NotificationsService, OutboxService, OutboxProcessor],
 })
 export class NotificationsModule {}

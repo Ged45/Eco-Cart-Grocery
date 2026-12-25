@@ -2,14 +2,18 @@ import {
   BadRequestException,
   Body,
   Controller,
+  ForbiddenException,
   Get,
   Headers,
   Param,
   Patch,
   Post,
   Query,
+  Req,
   UnauthorizedException,
 } from '@nestjs/common';
+import type { Request } from 'express';
+import { getOptionalTokenUser } from '../auth/token.util';
 import {
   ORDER_STATUS_VALUES,
   OrderStatusValue,
@@ -24,9 +28,9 @@ import {
 } from './orders.response';
 import { OrdersService } from './orders.service';
 
-// Temporary development identity bridge: customer requests carry x-user-id and
-// administrative requests carry x-admin-id until the JWT guard from the auth
-// module (KAN-1) replaces these headers with bearer-token claims.
+// Identity resolution: a valid Bearer JWT is always authoritative. The legacy
+// x-user-id / x-admin-id headers remain supported as a development bridge for
+// the existing integration tests until they are migrated to JWT login.
 
 @Controller()
 export class OrdersController {
@@ -34,10 +38,12 @@ export class OrdersController {
 
   @Post('orders')
   async createOrder(
-    @Headers('x-user-id') userId?: string,
+    @Req() req: Request,
+    @Headers('x-user-id') userIdHeader?: string,
     @Headers('idempotency-key') idempotencyKey?: string,
     @Body() body?: unknown,
   ) {
+    const userId = this.resolveUserId(req, userIdHeader);
     this.requireUser(userId);
     if (
       typeof idempotencyKey !== 'string' ||
@@ -67,11 +73,13 @@ export class OrdersController {
 
   @Get('orders')
   async listOrders(
-    @Headers('x-user-id') userId?: string,
+    @Req() req: Request,
+    @Headers('x-user-id') userIdHeader?: string,
     @Query('limit') limit?: string,
     @Query('offset') offset?: string,
     @Query('status') status?: string,
   ) {
+    const userId = this.resolveUserId(req, userIdHeader);
     this.requireUser(userId);
     const query = parseListOrdersQuery({ limit, offset, status });
     const page = await this.ordersService.listOrders(userId, query);
@@ -83,9 +91,11 @@ export class OrdersController {
 
   @Get('orders/:id')
   async getOrder(
-    @Headers('x-user-id') userId?: string,
+    @Req() req: Request,
+    @Headers('x-user-id') userIdHeader?: string,
     @Param('id') orderId?: string,
   ) {
+    const userId = this.resolveUserId(req, userIdHeader);
     this.requireUser(userId);
     if (!orderId || !isUuid(orderId)) {
       throw new BadRequestException('Order id must be a UUID.');
@@ -95,10 +105,12 @@ export class OrdersController {
 
   @Patch('orders/:id/status')
   async changeStatus(
-    @Headers('x-admin-id') adminId?: string,
+    @Req() req: Request,
+    @Headers('x-admin-id') adminIdHeader?: string,
     @Param('id') orderId?: string,
     @Body() body?: unknown,
   ) {
+    const adminId = this.resolveAdminId(req, adminIdHeader);
     this.requireAdmin(adminId);
     if (!orderId || !isUuid(orderId)) {
       throw new BadRequestException('Order id must be a UUID.');
@@ -133,9 +145,11 @@ export class OrdersController {
 
   @Post('orders/:id/cancel')
   async cancelOrder(
-    @Headers('x-user-id') userId?: string,
+    @Req() req: Request,
+    @Headers('x-user-id') userIdHeader?: string,
     @Param('id') orderId?: string,
   ) {
+    const userId = this.resolveUserId(req, userIdHeader);
     this.requireUser(userId);
     if (!orderId || !isUuid(orderId)) {
       throw new BadRequestException('Order id must be a UUID.');
@@ -151,18 +165,38 @@ export class OrdersController {
   }
 
   @Post('orders/expire-pending')
-  async expirePendingOrders(@Headers('x-admin-id') adminId?: string) {
+  async expirePendingOrders(
+    @Req() req: Request,
+    @Headers('x-admin-id') adminIdHeader?: string,
+  ) {
+    const adminId = this.resolveAdminId(req, adminIdHeader);
     this.requireAdmin(adminId);
     return this.ordersService.expirePendingOrders();
   }
 
+  @Get('orders/:id/status-history')
+  async getStatusHistory(
+    @Req() req: Request,
+    @Headers('x-user-id') userIdHeader?: string,
+    @Param('id') orderId?: string,
+  ) {
+    const userId = this.resolveUserId(req, userIdHeader);
+    this.requireUser(userId);
+    if (!orderId || !isUuid(orderId)) {
+      throw new BadRequestException('Order id must be a UUID.');
+    }
+    return this.ordersService.getStatusHistory(orderId, userId);
+  }
+
   @Get('admin/orders')
   async listAllOrders(
-    @Headers('x-admin-id') adminId?: string,
+    @Req() req: Request,
+    @Headers('x-admin-id') adminIdHeader?: string,
     @Query('limit') limit?: string,
     @Query('offset') offset?: string,
     @Query('status') status?: string,
   ) {
+    const adminId = this.resolveAdminId(req, adminIdHeader);
     this.requireAdmin(adminId);
     const query = parseListOrdersQuery({ limit, offset, status });
     const page = await this.ordersService.listAllOrders(query);
@@ -174,14 +208,47 @@ export class OrdersController {
 
   @Get('admin/orders/:id')
   async getAnyOrder(
-    @Headers('x-admin-id') adminId?: string,
+    @Req() req: Request,
+    @Headers('x-admin-id') adminIdHeader?: string,
     @Param('id') orderId?: string,
   ) {
+    const adminId = this.resolveAdminId(req, adminIdHeader);
     this.requireAdmin(adminId);
     if (!orderId || !isUuid(orderId)) {
       throw new BadRequestException('Order id must be a UUID.');
     }
     return toAdminOrderDetail(await this.ordersService.getAnyOrder(orderId));
+  }
+
+  @Get('admin/orders/:id/status-history')
+  async getAnyStatusHistory(
+    @Req() req: Request,
+    @Headers('x-admin-id') adminIdHeader?: string,
+    @Param('id') orderId?: string,
+  ) {
+    const adminId = this.resolveAdminId(req, adminIdHeader);
+    this.requireAdmin(adminId);
+    if (!orderId || !isUuid(orderId)) {
+      throw new BadRequestException('Order id must be a UUID.');
+    }
+    return this.ordersService.getStatusHistory(orderId);
+  }
+
+  private resolveUserId(req: Request, headerValue?: string): string | undefined {
+    const tokenUser = getOptionalTokenUser(req);
+    if (tokenUser) return tokenUser.sub;
+    return process.env.NODE_ENV === 'production' ? undefined : headerValue;
+  }
+
+  private resolveAdminId(req: Request, headerValue?: string): string | undefined {
+    const tokenUser = getOptionalTokenUser(req);
+    if (tokenUser) {
+      if (tokenUser.role !== 'ADMIN') {
+        throw new ForbiddenException('Admin role required for this operation.');
+      }
+      return tokenUser.sub;
+    }
+    return process.env.NODE_ENV === 'production' ? undefined : headerValue;
   }
 
   private requireUser(userId: string | undefined): asserts userId is string {

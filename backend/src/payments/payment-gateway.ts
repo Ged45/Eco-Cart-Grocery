@@ -23,11 +23,15 @@ export interface InitializePaymentResult {
   checkoutUrl: string;
 }
 
+export type PaymentTestScenario = 'success' | 'failure' | 'pending';
+
 export interface VerifyPaymentInput {
   orderId: string;
   merchantReference: string;
   amountCents: number;
   currency: string;
+  /** Sandbox only: lets a tester pick a success, failure, or pending result. */
+  scenario?: PaymentTestScenario;
 }
 
 export interface VerifiedPaymentResult {

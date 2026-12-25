@@ -12,7 +12,10 @@ import {
 } from '../orders/checkout-order.port';
 import type { CheckoutOrderPort } from '../orders/checkout-order.port';
 import { PAYMENT_GATEWAY } from './payment-gateway';
-import type { PaymentGateway } from './payment-gateway';
+import type {
+  PaymentGateway,
+  PaymentTestScenario,
+} from './payment-gateway';
 
 @Injectable()
 export class PaymentService {
@@ -23,7 +26,11 @@ export class PaymentService {
     private readonly gateway: PaymentGateway,
   ) {}
 
-  async verifyForUser(userId: string, merchantReference: string) {
+  async verifyForUser(
+    userId: string,
+    merchantReference: string,
+    scenario?: PaymentTestScenario,
+  ) {
     const record = await this.orders.findPaymentForUser(
       userId,
       merchantReference,
@@ -32,7 +39,7 @@ export class PaymentService {
       throw new NotFoundException('Payment attempt was not found.');
     }
 
-    return this.verifyRecord(record);
+    return this.verifyRecord(record, scenario);
   }
 
   async expireDueReservations(
@@ -80,7 +87,10 @@ export class PaymentService {
     return this.verifyRecord(record);
   }
 
-  private async verifyRecord(record: CheckoutOrderRecord) {
+  private async verifyRecord(
+    record: CheckoutOrderRecord,
+    scenario?: PaymentTestScenario,
+  ) {
     if (
       record.payment.status !== PaymentStatus.PENDING ||
       record.order.status !== 'PENDING_PAYMENT'
@@ -111,6 +121,7 @@ export class PaymentService {
       merchantReference: record.payment.providerRef,
       amountCents: record.payment.amountCents,
       currency: record.payment.currency,
+      ...(scenario ? { scenario } : {}),
     });
     if (
       verified.merchantReference !== record.payment.providerRef ||

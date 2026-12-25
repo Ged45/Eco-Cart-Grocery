@@ -3,13 +3,19 @@ import {
   ExecutionContext,
   ForbiddenException,
   Injectable,
+  UnauthorizedException,
 } from '@nestjs/common';
 import type { Request } from 'express';
+import {
+  extractBearerToken,
+  verifyAccessToken,
+} from '../../auth/token.util';
 
 /**
- * Lightweight RBAC boundary guard for Product Catalogue Admin operations.
- * Accepts the caller's role from either a verified request user object (once JWT Auth is wired)
- * or the upstream gateway's X-User-Role header during independent component testing.
+ * Role-based access guard for administrative endpoints.
+ * A Bearer JWT with role ADMIN is accepted in every environment. The
+ * X-User-Role header exists only as a local component-test bridge and is
+ * rejected in production.
  */
 @Injectable()
 export class AdminRoleGuard implements CanActivate {
@@ -18,15 +24,39 @@ export class AdminRoleGuard implements CanActivate {
       .switchToHttp()
       .getRequest<Request & { user?: { role?: string } }>();
 
-    const userRole = request.user?.role;
-    const roleHeader = request.headers['x-user-role'];
-    const headerRole = Array.isArray(roleHeader) ? roleHeader[0] : roleHeader;
-    const resolvedRole = userRole ?? headerRole;
+    const rawAuth = request.headers?.authorization;
+    const authHeader = Array.isArray(rawAuth) ? rawAuth[0] : rawAuth;
+    if (authHeader) {
+      const token = extractBearerToken(authHeader);
+      if (!token) {
+        throw new UnauthorizedException(
+          'Authorization header must use Bearer.',
+        );
+      }
+      const payload = verifyAccessToken(token);
+      if (payload.role !== 'ADMIN') {
+        throw new ForbiddenException('Admin role required for this operation.');
+      }
+      request.user = { ...(request.user ?? {}), ...payload };
+      return true;
+    }
 
-    if (!resolvedRole || resolvedRole.trim().toUpperCase() !== 'ADMIN') {
+    const userRole = request.user?.role;
+    if (userRole) {
+      if (userRole.trim().toUpperCase() === 'ADMIN') return true;
       throw new ForbiddenException('Admin role required for this operation.');
     }
 
-    return true;
+    if (process.env.NODE_ENV === 'production') {
+      throw new ForbiddenException('Admin role required for this operation.');
+    }
+
+    const roleHeader = request.headers?.['x-user-role'];
+    const headerRole = Array.isArray(roleHeader) ? roleHeader[0] : roleHeader;
+    if (headerRole && headerRole.trim().toUpperCase() === 'ADMIN') {
+      return true;
+    }
+
+    throw new ForbiddenException('Admin role required for this operation.');
   }
 }

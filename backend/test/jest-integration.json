@@ -2,7 +2,7 @@
   "moduleFileExtensions": ["js", "json", "ts"],
   "rootDir": "..",
   "testEnvironment": "node",
-  "testRegex": "src/orders/.*\\.integration\\.spec\\.ts$",
+  "testRegex": "src/(orders|integration|e2e)/.*\\.(integration|e2e)\\.spec\\.ts$",
   "transform": {
     "^.+\\.(t|j)s$": "ts-jest"
   },

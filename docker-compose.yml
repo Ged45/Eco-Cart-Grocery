@@ -1,4 +1,5 @@
-# Local development only. Bind ports to loopback.
+# Local and demonstration stack. Bind ports to loopback.
+# Credentials below are local development placeholders, not production secrets.
 services:
   postgres:
     image: postgres:16-alpine
@@ -32,7 +33,6 @@ services:
       retries: 15
   redis:
     image: redis:7-alpine
-    profiles: ["cache"]
     ports:
       - "127.0.0.1:6379:6379"
     volumes:
@@ -42,6 +42,58 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    environment:
+      NODE_ENV: development
+      PORT: 3000
+      DATABASE_URL: "postgresql://ecocart:ecocart_local_only@postgres:5432/ecocart_dev?schema=public"
+      DIRECT_URL: "postgresql://ecocart:ecocart_local_only@postgres:5432/ecocart_dev?schema=public"
+      JWT_SECRET: "${JWT_SECRET:-local-development-jwt-secret-change-me}"
+      JWT_EXPIRES_IN: "15m"
+      JWT_REFRESH_EXPIRES_IN: "7d"
+      FRONTEND_URL: "http://localhost:5173"
+      REDIS_URL: "redis://redis:6379"
+      RABBITMQ_URL: "amqp://ecocart:ecocart_local_only@rabbitmq:5672"
+      CHAPA_ENV: "mock"
+      CHAPA_MODE: "test"
+      BREVO_API_KEY: "${BREVO_API_KEY:-}"
+      BREVO_SENDER_EMAIL: "${BREVO_SENDER_EMAIL:-}"
+      SEED_ADMIN_EMAIL: "${SEED_ADMIN_EMAIL:-}"
+      SEED_ADMIN_PASSWORD: "${SEED_ADMIN_PASSWORD:-}"
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/api/v1/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      start_period: 25s
+      retries: 8
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: "/api/v1"
+    ports:
+      - "127.0.0.1:5173:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/ >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
 volumes:
   postgres_data:
   rabbitmq_data:

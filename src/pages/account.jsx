@@ -13,6 +13,8 @@ import {
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useCart } from "../context/CartContext";
 import { useAuth } from "../context/AuthContext";
+import { notificationsApi, ordersApi } from "../api/client";
+import NotificationList from "../components/NotificationList";
 
 export function Account() {
   const navigate = useNavigate();
@@ -20,8 +22,89 @@ export function Account() {
   const [activeTab, setActiveTab] = useState(
     searchParams.get("tab") || "profile",
   );
-  const { favoriteItems, removeFavorite, orders, cancelOrder } = useCart();
-  const { user, logout, updateUser } = useAuth();
+  const { favoriteItems, removeFavorite, orders, cancelOrder, refreshCart } =
+    useCart();
+  const { user, logout, updateUser, accessToken, saveProfile } = useAuth();
+  const [serverOrders, setServerOrders] = useState([]);
+  const [ordersLoading, setOrdersLoading] = useState(false);
+  const [ordersError, setOrdersError] = useState("");
+  const [notifications, setNotifications] = useState([]);
+  const [notifLoading, setNotifLoading] = useState(false);
+  const [notifError, setNotifError] = useState("");
+  const [profileMessage, setProfileMessage] = useState("");
+
+  const loadNotifications = async () => {
+    if (!accessToken) return;
+    setNotifLoading(true);
+    setNotifError("");
+    try {
+      const data = await notificationsApi.list(accessToken, 1, 50);
+      setNotifications(data.notifications ?? []);
+    } catch (err) {
+      setNotifError(err.message || "Unable to load notifications.");
+    } finally {
+      setNotifLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!accessToken || activeTab !== "orders") return;
+    let cancelled = false;
+    const load = async () => {
+      setOrdersLoading(true);
+      setOrdersError("");
+      try {
+        const data = await ordersApi.list(accessToken, { limit: 50 });
+        if (cancelled) return;
+        setServerOrders(
+          (data.orders ?? []).map((order) => ({
+            id: order.id,
+            status: order.status,
+            date: new Date(order.createdAt).toLocaleDateString(),
+            total: order.totalCents / 100,
+            subtotal: order.subtotalCents / 100,
+            shipping: order.shippingCents / 100,
+            tax: order.taxCents / 100,
+            itemCount: order.itemCount ?? 0,
+            source: "api",
+          }))
+        );
+      } catch (err) {
+        if (!cancelled) {
+          setOrdersError(err.message || "Unable to load orders.");
+        }
+      } finally {
+        if (!cancelled) setOrdersLoading(false);
+      }
+    };
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, [accessToken, activeTab]);
+
+  useEffect(() => {
+    if (!accessToken || activeTab !== "notifications") return;
+    let cancelled = false;
+    const load = async () => {
+      setNotifLoading(true);
+      setNotifError("");
+      try {
+        const data = await notificationsApi.list(accessToken, 1, 50);
+        if (!cancelled) setNotifications(data.notifications ?? []);
+      } catch (err) {
+        if (!cancelled) {
+          setNotifError(err.message || "Unable to load notifications.");
+        }
+      } finally {
+        if (!cancelled) setNotifLoading(false);
+      }
+    };
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, [accessToken, activeTab]);
 
   const [profileForm, setProfileForm] = useState({
     firstName: user?.firstName || "",
@@ -46,20 +129,51 @@ export function Account() {
     navigate("/login");
   };
 
-  const handleSaveProfile = (event) => {
+  const handleSaveProfile = async (event) => {
     event.preventDefault();
-    updateUser({
-      firstName: profileForm.firstName,
-      lastName: profileForm.lastName,
-      email: profileForm.email,
-      phone: profileForm.phone,
-      fullName: `${profileForm.firstName} ${profileForm.lastName}`,
-    });
+    setProfileMessage("");
+    const fullName = `${profileForm.firstName} ${profileForm.lastName}`.trim();
+    try {
+      if (accessToken) {
+        await saveProfile({
+          fullName,
+          email: profileForm.email,
+          phone: profileForm.phone,
+        });
+      } else {
+        updateUser({
+          firstName: profileForm.firstName,
+          lastName: profileForm.lastName,
+          email: profileForm.email,
+          phone: profileForm.phone,
+          fullName,
+        });
+      }
+      setProfileMessage("Profile saved.");
+    } catch (err) {
+      setProfileMessage(err.message || "Could not save the profile.");
+    }
+  };
+
+  const handleServerCancel = async (orderId) => {
+    if (!accessToken) return;
+    try {
+      await ordersApi.cancel(accessToken, orderId);
+      setServerOrders((prev) =>
+        prev.map((order) =>
+          order.id === orderId ? { ...order, status: "CANCELLED" } : order
+        )
+      );
+      refreshCart();
+    } catch (err) {
+      setOrdersError(err.message || "Unable to cancel the order.");
+    }
   };
 
   const tabs = [
     { id: "profile", label: "Profile", icon: User },
     { id: "orders", label: "Orders", icon: Package },
+    { id: "notifications", label: "Notifications", icon: Bell },
     { id: "favorites", label: "Favorites", icon: Heart },
     { id: "addresses", label: "Addresses", icon: MapPin },
     { id: "payment", label: "Payment", icon: CreditCard },
@@ -263,6 +377,11 @@ export function Account() {
                     />
                   </div>
 
+                  {profileMessage && (
+                    <p className="rounded-lg bg-gray-50 px-4 py-2 text-sm text-gray-700">
+                      {profileMessage}
+                    </p>
+                  )}
                   <motion.button
                     type="button"
                     whileHover={{ scale: 1.02 }}
@@ -281,19 +400,71 @@ export function Account() {
               <div>
                 <h2 className="text-2xl font-bold mb-6">Order History</h2>
 
-                {orders.length === 0 ? (
+                {ordersLoading ? (
+                  <p className="text-gray-500">Loading orders…</p>
+                ) : ordersError ? (
+                  <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+                    {ordersError}
+                  </div>
+                ) : (accessToken ? serverOrders : orders).length === 0 ? (
                   <div className="rounded-xl border border-dashed border-gray-300 p-8 text-center text-gray-500">
                     <p className="text-lg font-medium mb-2">No orders yet</p>
                     <p>Place an order from checkout to see it here.</p>
                   </div>
                 ) : (
-                  orders.map((order) => (
+                  (accessToken ? serverOrders : orders).map((order) => (
                     <OrderCard
                       key={order.id}
                       order={order}
-                      onCancel={cancelOrder}
+                      onCancel={accessToken ? handleServerCancel : cancelOrder}
                     />
                   ))
+                )}
+              </div>
+            )}
+
+            {/* NOTIFICATIONS */}
+            {activeTab === "notifications" && (
+              <div>
+                <h2 className="text-2xl font-bold mb-6">Notifications</h2>
+                {!accessToken ? (
+                  <div className="rounded-xl border border-dashed border-gray-300 p-8 text-center text-gray-500">
+                    Sign in with a backend account to view order notifications.
+                  </div>
+                ) : (
+                  <NotificationList
+                    notifications={notifications}
+                    loading={notifLoading}
+                    error={notifError}
+                    onRefresh={loadNotifications}
+                    onMarkRead={async (id) => {
+                      try {
+                        await notificationsApi.markRead(accessToken, id);
+                        setNotifications((prev) =>
+                          prev.map((n) =>
+                            n.id === id
+                              ? { ...n, readAt: new Date().toISOString() }
+                              : n
+                          )
+                        );
+                      } catch (err) {
+                        setNotifError(err.message || "Unable to update notification.");
+                      }
+                    }}
+                    onMarkAllRead={async () => {
+                      try {
+                        await notificationsApi.markAllRead(accessToken);
+                        setNotifications((prev) =>
+                          prev.map((n) => ({
+                            ...n,
+                            readAt: n.readAt ?? new Date().toISOString(),
+                          }))
+                        );
+                      } catch (err) {
+                        setNotifError(err.message || "Unable to update notifications.");
+                      }
+                    }}
+                  />
                 )}
               </div>
             )}

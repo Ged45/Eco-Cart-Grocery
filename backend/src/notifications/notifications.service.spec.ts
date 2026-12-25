@@ -1,7 +1,7 @@
 import { Test } from '@nestjs/testing';
-import { NotificationsService } from './notifications.service.js';
-import { BrevoEmailService } from './brevo-email.service.js';
-import { PrismaService } from '../prisma/prisma.service.js';
+import { NotificationsService } from './notifications.service';
+import { BrevoEmailService } from './brevo-email.service';
+import { PrismaService } from '../prisma/prisma.service';
 
 describe('NotificationsService', () => {
   let service: NotificationsService;
@@ -88,6 +88,16 @@ describe('NotificationsService', () => {
         subject: expect.stringContaining('on its way'),
       }),
     );
+  });
+
+  it('still records the notification when email delivery fails', async () => {
+    emailService.sendEmail.mockRejectedValue(new Error('Brevo API error 401'));
+
+    await expect(
+      service.handleOrderEvent('order.created', basePayload),
+    ).resolves.toBeUndefined();
+
+    expect(prismaService.notification.upsert).toHaveBeenCalled();
   });
 
   it('does not send an email for unknown event types', async () => {

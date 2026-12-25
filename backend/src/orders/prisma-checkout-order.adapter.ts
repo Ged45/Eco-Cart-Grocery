@@ -263,6 +263,14 @@ export class PrismaCheckoutOrderAdapter implements CheckoutOrderPort {
               },
             });
 
+            await this.recordHistory(transaction, {
+              orderId: order.id,
+              fromStatus: null,
+              toStatus: OrderStatus.PENDING_PAYMENT,
+              changedBy: input.userId,
+              note: 'Checkout created; awaiting payment',
+            });
+
             return this.toRecord({ ...order, payments: [payment] });
           },
           { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
@@ -457,6 +465,14 @@ export class PrismaCheckoutOrderAdapter implements CheckoutOrderPort {
           },
         });
 
+        await this.recordHistory(transaction, {
+          orderId: payment.orderId,
+          fromStatus: OrderStatus.PENDING_PAYMENT,
+          toStatus: nextOrderStatus,
+          changedBy: 'payment-verification',
+          note: `Payment ${resolution.toLowerCase()}`,
+        });
+
         return this.requirePaymentRecord(transaction, paymentId);
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
@@ -533,6 +549,34 @@ export class PrismaCheckoutOrderAdapter implements CheckoutOrderPort {
         },
       },
     });
+
+    await this.recordHistory(transaction, {
+      orderId: payment.orderId,
+      fromStatus: OrderStatus.PENDING_PAYMENT,
+      toStatus: status,
+      changedBy: 'payment-expiry',
+      note: status === OrderStatus.EXPIRED ? 'Reservation expired' : 'Payment failed',
+    });
+  }
+
+  private async recordHistory(
+    transaction: Prisma.TransactionClient,
+    data: {
+      orderId: string;
+      fromStatus: OrderStatus | null;
+      toStatus: OrderStatus;
+      changedBy: string;
+      note: string;
+    },
+  ): Promise<void> {
+    const delegate = (
+      transaction as unknown as {
+        orderStatusHistory?: {
+          create: (args: { data: typeof data }) => Promise<unknown>;
+        };
+      }
+    ).orderStatusHistory;
+    await delegate?.create({ data });
   }
 
   private async restoreReservedStock(

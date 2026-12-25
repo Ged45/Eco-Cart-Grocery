@@ -68,6 +68,7 @@ function Checkout() {
   const [checkoutOrder, setCheckoutOrder] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isVerifying, setIsVerifying] = useState(false);
+  const [paymentScenario, setPaymentScenario] = useState("success");
   const [orderPlaced, setOrderPlaced] = useState(false);
   const submitInProgress = useRef(false);
   const verifyInProgress = useRef(false);
@@ -209,7 +210,11 @@ function Checkout() {
     setCheckoutError("");
     setVerificationMessage("");
     try {
-      const result = await cartApi.verifyPayment(accessToken, reference);
+      const result = await cartApi.verifyPayment(
+        accessToken,
+        reference,
+        paymentScenario
+      );
       setCheckoutOrder((previous) =>
         previous
           ? {
@@ -309,6 +314,8 @@ function Checkout() {
                     message={verificationMessage}
                     error={checkoutError}
                     isVerifying={isVerifying}
+                    scenario={paymentScenario}
+                    onScenarioChange={setPaymentScenario}
                     onVerify={handleVerifyPayment}
                   />
                 </motion.div>
@@ -536,7 +543,15 @@ function Review({ shipping, error, isSubmitting, disabled, onBack, onPlaceOrder 
   );
 }
 
-function PaymentStatus({ order, message, error, isVerifying, onVerify }) {
+function PaymentStatus({
+  order,
+  message,
+  error,
+  isVerifying,
+  scenario,
+  onScenarioChange,
+  onVerify,
+}) {
   const checkoutUrl = order.payment?.checkoutUrl;
   const validCheckoutUrl = (() => {
     try {
@@ -568,6 +583,21 @@ function PaymentStatus({ order, message, error, isVerifying, onVerify }) {
           The server did not return a usable hosted payment URL.
         </p>
       )}
+      <label className="block text-sm font-medium text-gray-700">
+        Sandbox test result
+        <select
+          value={scenario}
+          onChange={(event) => onScenarioChange(event.target.value)}
+          className="mt-1 w-full rounded-lg border border-gray-200 p-3"
+        >
+          <option value="success">Success (paid)</option>
+          <option value="failure">Failure (declined)</option>
+          <option value="pending">Pending (not completed)</option>
+        </select>
+      </label>
+      <p className="text-xs text-gray-500">
+        This is a simulated sandbox payment. No real money is charged.
+      </p>
       {message && <p className="text-sm text-amber-800" role="status">{message}</p>}
       {error && <p className="text-sm text-red-700" role="alert">{error}</p>}
       <button

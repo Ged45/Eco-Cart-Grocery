@@ -26,16 +26,21 @@ export function configureApp(app: INestApplication): void {
 
 export function buildOpenApiDocument(app: INestApplication): OpenAPIObject {
   const swaggerConfig = new DocumentBuilder()
-    .setTitle('Eco-Cart API — Product Catalogue')
+    .setTitle('Eco-Cart Grocery API')
     .setDescription(
-      'REST interface contract for Eco-Cart Grocery Product Catalogue (NestJS, Prisma 6, PostgreSQL/Neon, Redis cache, RabbitMQ events).',
+      'REST interface contracts for all Eco-Cart Grocery components: Auth and User Management, Product Catalogue, Cart and Checkout, Order Management, Payment Adapter, Notification Service, and Report Management.',
     )
     .setVersion('1.0.0')
+    .addBearerAuth()
+    .addTag('Auth', 'Registration, login, refresh tokens, profile, and user administration')
     .addTag('Products', 'Product browsing, search, CRUD, and atomic stock operations')
     .addTag('Categories', 'Grocery category management')
     .addTag('Cart', 'Server-side cart management')
     .addTag('Checkout', 'Checkout order creation and payment initialization')
     .addTag('Payments', 'Hosted payment verification and webhooks')
+    .addTag('Orders', 'Order creation, history, status changes, and status history')
+    .addTag('Notifications', 'In-app and email order notifications')
+    .addTag('Reports', 'Admin sales, product, payment, PDF, and Excel reports')
     .build();
 
   return SwaggerModule.createDocument(app, swaggerConfig);

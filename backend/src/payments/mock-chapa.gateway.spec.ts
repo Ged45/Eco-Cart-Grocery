@@ -38,6 +38,25 @@ describe('MockChapaGateway', () => {
     ).resolves.toMatchObject({ status: 'SUCCEEDED' });
   });
 
+  it('supports explicit success, failure, and pending test scenarios', async () => {
+    const gateway = new MockChapaGateway();
+    const base = {
+      orderId: 'order-id',
+      merchantReference: paymentInput.merchantReference,
+      amountCents: 5999,
+      currency: 'USD',
+    };
+    await expect(
+      gateway.verifyPayment({ ...base, scenario: 'success' }),
+    ).resolves.toMatchObject({ status: 'SUCCEEDED' });
+    await expect(
+      gateway.verifyPayment({ ...base, scenario: 'failure' }),
+    ).resolves.toMatchObject({ status: 'FAILED' });
+    await expect(
+      gateway.verifyPayment({ ...base, scenario: 'pending' }),
+    ).resolves.toMatchObject({ status: 'PENDING' });
+  });
+
   it('does not simulate webhooks without the live signed Chapa adapter', async () => {
     const gateway = new MockChapaGateway();
     await expect(
