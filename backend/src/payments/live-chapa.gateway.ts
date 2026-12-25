@@ -1,0 +1,312 @@
+import {
+  BadGatewayException,
+  Injectable,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import { createHmac, timingSafeEqual } from 'node:crypto';
+import type { ConfigService } from '@nestjs/config';
+import {
+  InitializePaymentInput,
+  InitializePaymentResult,
+  PaymentGateway,
+  PaymentWebhookEvent,
+  VerifiedPaymentResult,
+  VerifyPaymentInput,
+} from './payment-gateway';
+
+interface ChapaInitializeResponse {
+  status?: unknown;
+  data?: {
+    checkout_url?: unknown;
+  };
+}
+
+interface ChapaVerifyResponse {
+  status?: unknown;
+  data?: {
+    merchant_reference?: unknown;
+    amount?: unknown;
+    currency?: unknown;
+    status?: unknown;
+  };
+}
+
+interface ChapaWebhookPayload {
+  webhook_type?: unknown;
+  event?: unknown;
+  merchant_reference?: unknown;
+  mode?: unknown;
+}
+
+const REQUEST_TIMEOUT_MS = 10_000;
+
+@Injectable()
+export class LiveChapaGateway implements PaymentGateway {
+  readonly provider = 'chapa' as const;
+  readonly mode: 'test' | 'live';
+  private readonly baseUrl: string;
+  private readonly secretKey: string;
+  private readonly webhookSecret: string;
+  private readonly callbackUrl: string;
+  private readonly returnUrl: string;
+
+  constructor(config: ConfigService) {
+    const mode = config.get<string>('CHAPA_MODE') ?? 'test';
+    if (mode !== 'test' && mode !== 'live') {
+      throw new Error('CHAPA_MODE must be either test or live.');
+    }
+    this.mode = mode;
+    this.baseUrl = requiredHttpsUrl(config, 'CHAPA_BASE_URL');
+    this.secretKey = requiredConfig(config, 'CHAPA_SECRET_KEY');
+    this.webhookSecret = requiredConfig(config, 'CHAPA_WEBHOOK_SECRET');
+    this.callbackUrl = requiredHttpsUrl(config, 'CHAPA_CALLBACK_URL');
+    this.returnUrl = requiredHttpsUrl(config, 'CHAPA_RETURN_URL');
+  }
+
+  async initializePayment(
+    input: InitializePaymentInput,
+  ): Promise<InitializePaymentResult> {
+    if (!Number.isSafeInteger(input.amountCents) || input.amountCents < 100) {
+      throw new BadGatewayException(
+        'Chapa requires an order amount of at least 100 cents.',
+      );
+    }
+
+    const response = await this.request<ChapaInitializeResponse>(
+      '/v2/payments/hosted',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Idempotency-Key': input.idempotencyKey,
+        },
+        body: JSON.stringify({
+          amount: input.amountCents,
+          currency: input.currency,
+          merchant_reference: input.merchantReference,
+          customer: {
+            email: input.customer.email,
+            first_name: input.customer.firstName,
+            last_name: input.customer.lastName,
+            phone_number: input.customer.phoneNumber,
+          },
+          callback_url: this.callbackUrl,
+          return_url: this.returnUrl,
+          meta: { order_id: input.orderId },
+        }),
+      },
+    );
+
+    const checkoutUrl = response.data?.checkout_url;
+    if (
+      response.status !== 'success' ||
+      typeof checkoutUrl !== 'string' ||
+      !this.isHttpsUrl(checkoutUrl)
+    ) {
+      throw new BadGatewayException(
+        'Chapa returned an invalid payment initialization response.',
+      );
+    }
+
+    return { checkoutUrl };
+  }
+
+  async verifyPayment(
+    input: VerifyPaymentInput,
+  ): Promise<VerifiedPaymentResult> {
+    const response = await this.request<ChapaVerifyResponse>(
+      `/v2/payments/${encodeURIComponent(input.merchantReference)}/verify`,
+      { method: 'GET' },
+    );
+    return this.toVerifiedResult(response, input);
+  }
+
+  async cancelPayment(
+    input: VerifyPaymentInput,
+  ): Promise<VerifiedPaymentResult> {
+    let response: ChapaVerifyResponse;
+    try {
+      response = await this.request<ChapaVerifyResponse>(
+        `/v2/payments/${encodeURIComponent(input.merchantReference)}/cancel`,
+        { method: 'PUT' },
+      );
+    } catch (error) {
+      if (error instanceof BadGatewayException) {
+        return this.verifyPayment(input);
+      }
+      throw error;
+    }
+
+    return this.toVerifiedResult(response, input);
+  }
+
+  handleWebhook(
+    rawBody: Buffer,
+    signature: string | undefined,
+  ): Promise<PaymentWebhookEvent> {
+    return Promise.resolve().then(() => {
+      this.verifyWebhookSignature(rawBody, signature);
+
+      let payload: ChapaWebhookPayload;
+      try {
+        payload = JSON.parse(rawBody.toString('utf8')) as ChapaWebhookPayload;
+      } catch {
+        throw new BadGatewayException('Chapa webhook body is not valid JSON.');
+      }
+
+      if (
+        payload.webhook_type !== 'payment' ||
+        typeof payload.event !== 'string' ||
+        !payload.event.startsWith('payment.') ||
+        typeof payload.merchant_reference !== 'string' ||
+        payload.merchant_reference.length === 0
+      ) {
+        throw new BadGatewayException('Chapa webhook payload is invalid.');
+      }
+
+      if (
+        payload.mode !== undefined &&
+        payload.mode !== 'live' &&
+        payload.mode !== 'test'
+      ) {
+        throw new BadGatewayException('Chapa webhook mode is invalid.');
+      }
+
+      return {
+        merchantReference: payload.merchant_reference,
+        mode: payload.mode,
+      };
+    });
+  }
+
+  private async request<T>(path: string, init: RequestInit): Promise<T> {
+    let response: Response;
+    try {
+      response = await fetch(new URL(path, this.baseUrl), {
+        ...init,
+        headers: {
+          Authorization: `Bearer ${this.secretKey}`,
+          ...init.headers,
+        },
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      });
+    } catch {
+      throw new ServiceUnavailableException(
+        'Chapa could not be reached. Retry using the same idempotency key.',
+      );
+    }
+
+    let payload: unknown;
+    try {
+      payload = await response.json();
+    } catch {
+      throw new BadGatewayException('Chapa returned an invalid response body.');
+    }
+
+    if (!response.ok || !payload || typeof payload !== 'object') {
+      throw new BadGatewayException('Chapa payment request was rejected.');
+    }
+
+    return payload as T;
+  }
+
+  private verifyWebhookSignature(
+    rawBody: Buffer,
+    signature: string | undefined,
+  ): void {
+    if (!signature || !/^[a-f0-9]{64}$/i.test(signature)) {
+      throw new BadGatewayException('Chapa webhook signature is invalid.');
+    }
+
+    const expected = createHmac('sha256', this.webhookSecret)
+      .update(rawBody)
+      .digest();
+    const received = Buffer.from(signature, 'hex');
+
+    if (
+      received.length !== expected.length ||
+      !timingSafeEqual(received, expected)
+    ) {
+      throw new BadGatewayException('Chapa webhook signature is invalid.');
+    }
+  }
+
+  private isHttpsUrl(value: string): boolean {
+    try {
+      return new URL(value).protocol === 'https:';
+    } catch {
+      return false;
+    }
+  }
+
+  private toVerifiedResult(
+    response: ChapaVerifyResponse,
+    input: VerifyPaymentInput,
+  ): VerifiedPaymentResult {
+    const payment = response.data;
+    if (response.status !== 'success' || !payment) {
+      throw new BadGatewayException(
+        'Chapa returned an invalid payment state response.',
+      );
+    }
+
+    if (
+      payment.merchant_reference !== input.merchantReference ||
+      payment.amount !== input.amountCents ||
+      payment.currency !== input.currency ||
+      typeof payment.status !== 'string'
+    ) {
+      throw new BadGatewayException(
+        'Chapa payment state did not match the stored attempt.',
+      );
+    }
+
+    let status: VerifiedPaymentResult['status'];
+    switch (payment.status) {
+      case 'SUCCESS':
+        status = 'SUCCEEDED';
+        break;
+      case 'PENDING':
+      case 'AUTH_NEEDED':
+        status = 'PENDING';
+        break;
+      case 'FAILED':
+      case 'CANCELLED':
+      case 'INCOMPLETE':
+      case 'BLOCKED':
+        status = 'FAILED';
+        break;
+      default:
+        throw new BadGatewayException(
+          'Chapa returned an unsupported payment status.',
+        );
+    }
+
+    return {
+      status,
+      merchantReference: input.merchantReference,
+      amountCents: input.amountCents,
+      currency: input.currency,
+    };
+  }
+}
+
+function requiredConfig(config: ConfigService, key: string): string {
+  const value = config.get<string>(key)?.trim();
+  if (!value) {
+    throw new Error(`${key} is required when CHAPA_ENV=chapa.`);
+  }
+  return value;
+}
+
+function requiredHttpsUrl(config: ConfigService, key: string): string {
+  const value = requiredConfig(config, key);
+  try {
+    if (new URL(value).protocol !== 'https:') {
+      throw new Error();
+    }
+  } catch {
+    throw new Error(`${key} must be a valid HTTPS URL.`);
+  }
+  return value;
+}

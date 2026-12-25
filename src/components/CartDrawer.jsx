@@ -1,5 +1,7 @@
 import { useCart } from "../context/CartContext";
 import { X, Trash2, ShoppingBag } from "lucide-react";
+import { Link } from "react-router-dom";
+import { formatCents } from "../utils/currency";
 
 const CartDrawer = () => {
   const {
@@ -9,12 +11,14 @@ const CartDrawer = () => {
     totalItems,
     isCartOpen,
     setIsCartOpen,
+    cartAuthenticated,
+    cartLoading,
+    cartMutating,
+    cartError,
+    quote,
+    refreshCart,
   } = useCart();
-
-  const subtotal = cartItems.reduce(
-    (acc, item) => acc + item.price * item.quantity,
-    0
-  );
+  const unavailableItems = cartItems.some((item) => !item.available);
 
   return (
     <div
@@ -56,6 +60,17 @@ const CartDrawer = () => {
 
         {/* ITEMS */}
         <div className="flex-1 overflow-y-auto flex flex-col gap-4">
+          {cartLoading && <p role="status">Loading your cart…</p>}
+          {cartError && (
+            <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700" role="alert">
+              <p>{cartError}</p>
+              {cartAuthenticated && (
+                <button onClick={refreshCart} className="mt-2 font-semibold underline">
+                  Retry
+                </button>
+              )}
+            </div>
+          )}
           {cartItems.map((item) => (
             <div
               key={item.id}
@@ -74,8 +89,9 @@ const CartDrawer = () => {
 
                 <div className="flex items-center gap-2 mt-1">
                   <button
+                    disabled={cartMutating}
                     onClick={() => updateQuantity(item.id, -1)}
-                    className="px-2 bg-gray-200 rounded hover:bg-gray-300 transition"
+                    className="px-2 bg-gray-200 rounded hover:bg-gray-300 transition disabled:opacity-50"
                   >
                     -
                   </button>
@@ -83,8 +99,9 @@ const CartDrawer = () => {
                   <span>{item.quantity}</span>
 
                   <button
+                    disabled={cartMutating}
                     onClick={() => updateQuantity(item.id, 1)}
-                    className="px-2 bg-gray-200 rounded hover:bg-gray-300 transition"
+                    className="px-2 bg-gray-200 rounded hover:bg-gray-300 transition disabled:opacity-50"
                   >
                     +
                   </button>
@@ -93,14 +110,20 @@ const CartDrawer = () => {
 
               <div className="flex flex-col items-end gap-1">
                 <button
+                  disabled={cartMutating}
                   onClick={() => removeItem(item.id)}
-                  className="text-gray-400 hover:text-red-500 transition"
+                  className="text-gray-400 hover:text-red-500 transition disabled:opacity-50"
                 >
                   <Trash2 size={16} />
                 </button>
 
                 <p className="text-green-600 font-semibold text-sm">
-                  ${(item.price * item.quantity).toFixed(2)}
+                  {quote && quote.lines.some((line) => line.itemId === item.id)
+                    ? formatCents(
+                        quote.lines.find((line) => line.itemId === item.id).lineTotalCents,
+                        quote.currency
+                      )
+                    : "—"}
                 </p>
               </div>
             </div>
@@ -111,20 +134,28 @@ const CartDrawer = () => {
         <div className="border-t pt-4 mt-4">
           <div className="flex justify-between font-semibold mb-3">
             <span>Total</span>
-            <span className="text-green-600">${subtotal.toFixed(2)}</span>
+            <span className="text-green-600">
+              {quote ? formatCents(quote.totalCents, quote.currency) : "—"}
+            </span>
           </div>
 
-          <button
-            className="w-full inline-flex items-center justify-center
+          <Link
+            to="/checkout"
+            onClick={() => setIsCartOpen(false)}
+            aria-disabled={!cartAuthenticated || cartLoading || Boolean(cartError) || !quote || !cartItems.length || unavailableItems}
+            className={`w-full inline-flex items-center justify-center
                        bg-green-600 hover:bg-green-700
                        text-white font-medium
                        py-3 rounded-xl
                        shadow-md hover:shadow-lg
-                       transition-all duration-200
-                       active:scale-95 cursor-pointer"
+                       transition-all duration-200 ${
+                         !cartAuthenticated || cartLoading || cartError || !quote || !cartItems.length || unavailableItems
+                           ? "pointer-events-none opacity-50"
+                           : "active:scale-95 cursor-pointer"
+                       }`}
           >
             Proceed to Checkout
-          </button>
+          </Link>
         </div>
       </div>
     </div>

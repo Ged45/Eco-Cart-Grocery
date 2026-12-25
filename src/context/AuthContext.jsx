@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 
 const AuthContext = createContext();
 
@@ -49,6 +49,9 @@ export const AuthProvider = ({ children }) => {
   };
 
   const [session, setSession] = useState(readSession);
+  const [accessToken, setAccessToken] = useState(null);
+  const accessTokenRef = useRef(null);
+
   const isLoggedIn = Boolean(session?.user);
   const user = session?.user ?? null;
   const isAdmin = user?.role === "ADMIN";
@@ -64,7 +67,18 @@ export const AuthProvider = ({ children }) => {
     }
   }, [session]);
 
-  const login = (userData) => {
+  const applyAccessToken = (token) => {
+    const nextToken = typeof token === "string" && token ? token : null;
+    if (accessTokenRef.current !== nextToken && typeof window !== "undefined") {
+      window.dispatchEvent(
+        new CustomEvent("eco-cart:session-change", { detail: nextToken })
+      );
+    }
+    accessTokenRef.current = nextToken;
+    setAccessToken(nextToken);
+  };
+
+  const login = (userData, token) => {
     const email = String(userData?.email ?? "")
       .trim()
       .toLowerCase();
@@ -73,6 +87,7 @@ export const AuthProvider = ({ children }) => {
     // userId is a stable UUID derived from the email, used as x-user-id until
     // the real auth module provides a database-backed UUID.
     const userId = role === "CUSTOMER" ? fakeUserUuid(email) : undefined;
+    applyAccessToken(token);
     setSession({
       user: {
         ...userData,
@@ -86,6 +101,7 @@ export const AuthProvider = ({ children }) => {
   };
 
   const logout = () => {
+    applyAccessToken(null);
     setSession(null);
   };
 
@@ -102,6 +118,7 @@ export const AuthProvider = ({ children }) => {
         sessionReady,
         user,
         isAdmin,
+        accessToken,
         login,
         logout,
         updateUser,

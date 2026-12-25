@@ -10,7 +10,18 @@ export function Header() {
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
-  const { cartItems, totalItems, updateQuantity, removeItem } = useCart();
+  const {
+    cartItems,
+    totalItems,
+    updateQuantity,
+    removeItem,
+    cartAuthenticated,
+    cartLoading,
+    cartMutating,
+    cartError,
+    quote,
+    refreshCart,
+  } = useCart();
   const { isAdmin } = useAuth();
   const location = useLocation();
 
@@ -184,6 +195,12 @@ export function Header() {
         cartItems={cartItems}
         onUpdateQuantity={updateQuantity}
         onRemoveItem={removeItem}
+        isAuthenticated={cartAuthenticated}
+        isLoading={cartLoading}
+        isMutating={cartMutating}
+        error={cartError}
+        quote={quote}
+        onRetry={refreshCart}
       />
     </>
   );
