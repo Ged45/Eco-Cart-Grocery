@@ -15,41 +15,24 @@ import Signup from "./pages/signup";
 import Categories from "./pages/categories";
 import AboutPage from "./pages/about";
 
+import AdminPage from "./pages/admin";
 
 const router = createBrowserRouter([
   {
     path: "/",
     element: <App />,
     children: [
-
-
-
-     { path: "checkout", element: <Checkout /> },
-     { path: "contact", element: <Contact /> },
-     { path: "account", element: <Account /> },
-     { path: "login", element: <Login /> },
-     { path: "signup", element: <Signup /> },
-     {
-        path: "/", 
-        element: <HomeShop />,
-      },
-      
+      { path: "checkout", element: <Checkout /> },
+      { path: "contact", element: <Contact /> },
+      { path: "account", element: <Account /> },
+      { path: "login", element: <Login /> },
+      { path: "signup", element: <Signup /> },
+      { path: "/", element: <HomeShop /> },
       { path: "product/:productId", element: <ProductDetail /> },
-
-      {path: "categories", element: <Categories />},
-      
-
-      {
-        path: "/cart",
-        element: <Cart />,
-      },
-      {
-        path:"/about",
-        element: <AboutPage />
-      },
-      
-
-
+      { path: "categories", element: <Categories /> },
+      { path: "/cart", element: <Cart /> },
+      { path: "/about", element: <AboutPage /> },
+      { path: "/admin", element: <AdminPage /> },
     ],
   },
 ]);
