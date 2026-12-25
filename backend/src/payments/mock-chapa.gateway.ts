@@ -25,8 +25,16 @@ export class MockChapaGateway implements PaymentGateway {
   }
 
   verifyPayment(input: VerifyPaymentInput): Promise<VerifiedPaymentResult> {
+    const scenarioStatus =
+      input.scenario === 'success'
+        ? 'SUCCEEDED'
+        : input.scenario === 'failure'
+          ? 'FAILED'
+          : input.scenario === 'pending'
+            ? 'PENDING'
+            : undefined;
     return Promise.resolve({
-      status: this.outcomes[input.orderId] ?? 'PENDING',
+      status: this.outcomes[input.orderId] ?? scenarioStatus ?? 'PENDING',
       merchantReference: input.merchantReference,
       amountCents: input.amountCents,
       currency: input.currency,
