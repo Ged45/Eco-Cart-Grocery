@@ -23,7 +23,14 @@ export class AuthService {
     private readonly configService: ConfigService,
     private readonly jwtService: JwtService,
   ) {
-    this.bcryptRounds = this.configService.get<number>('BCRYPT_ROUNDS', 10);
+    // ConfigService.get returns string from env, must parse to number for bcrypt
+    const rounds = this.configService.get<string>('BCRYPT_ROUNDS', '10');
+    this.bcryptRounds = parseInt(rounds, 10);
+    
+    // Validate bcrypt rounds
+    if (isNaN(this.bcryptRounds) || this.bcryptRounds < 4 || this.bcryptRounds > 31) {
+      throw new Error('BCRYPT_ROUNDS must be a number between 4 and 31');
+    }
   }
 
   async register(registerDto: RegisterDto) {
