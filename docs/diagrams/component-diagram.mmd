@@ -1,0 +1,45 @@
+graph TD
+    subgraph Frontend
+        FE[React Frontend]
+    end
+
+    subgraph Backend
+        AUTH[Authentication and User Management]
+        PROD[Product Catalogue]
+        CART[Cart and Checkout]
+        ORDER[Order Management]
+        PAY[Payment Adapter]
+        NOTIF[Notification Service]
+        REPORT[Report Management]
+    end
+
+    subgraph Infrastructure
+        DB[(PostgreSQL)]
+        REDIS[(Redis)]
+        MQ[RabbitMQ]
+    end
+
+    FE -->|REST| AUTH
+    FE -->|REST| PROD
+    FE -->|REST| CART
+    FE -->|REST| ORDER
+    FE -->|REST| PAY
+    FE -->|REST| NOTIF
+    FE -->|REST| REPORT
+
+    CART -->|requires| PROD
+    CART -->|requires| ORDER
+    CART -->|requires| PAY
+    ORDER -->|requires| PAY
+    ORDER -->|publishes events| MQ
+    NOTIF -->|consumes events| MQ
+    REPORT -->|reads| DB
+
+    AUTH -->|CRUD| DB
+    PROD -->|CRUD| DB
+    CART -->|CRUD| DB
+    ORDER -->|CRUD| DB
+    PAY -->|CRUD| DB
+    NOTIF -->|CRUD| DB
+
+    CART -.->|cache| REDIS

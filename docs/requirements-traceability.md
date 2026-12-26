@@ -20,8 +20,8 @@
 | 8 | Composition style documented | — | docs/component-architecture.md §1 | — | ✅ |
 | 9 | Separate Docker images | Backend, Frontend | backend/Dockerfile, Dockerfile | CI docker job | ✅ |
 | 10 | Docker Compose | — | docker-compose.yml | CI validates | ✅ |
-| 11 | Unit tests per component | All | backend/src/**/*.spec.ts | 132 tests pass | ✅ |
-| 12 | Integration/contract test | Orders, Auth/Notif/Reports | backend/src/orders/orders.integration.spec.ts, backend/src/integration/component-flow.integration.spec.ts | 46 tests pass | ✅ |
+| 11 | Unit tests per component | All | backend/src/**/*.spec.ts | 143 tests pass | ✅ |
+| 12 | Integration/contract test | Orders, Auth/Notif/Reports | backend/src/orders/orders.integration.spec.ts, backend/src/integration/component-flow.integration.spec.ts, backend/src/e2e/*.e2e.spec.ts | 88 tests pass | ✅ |
 
 ## Common Requirements
 
@@ -110,8 +110,8 @@
 
 | Suite | Tests | Status |
 |---|---|---|
-| Backend unit tests | 132 | ✅ All pass |
-| Backend integration tests | 46 | ✅ All pass |
+| Backend unit tests | 143 | ✅ All pass |
+| Backend integration tests | 88 | ✅ All pass |
 | Frontend build | — | ✅ Success |
 | Backend build | — | ✅ Success |
 | Docker Compose validation | — | ✅ Success |

@@ -49,7 +49,7 @@ erDiagram
     }
     Cart {
         uuid id PK
-        uuid userId FK UK
+        uuid userId FK
         datetime createdAt
         datetime updatedAt
     }

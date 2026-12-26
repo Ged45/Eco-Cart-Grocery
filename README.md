@@ -9,22 +9,24 @@ NestJS API foundation.
 - Development database: PostgreSQL on Neon; local PostgreSQL is also available
   through Docker Compose
 
-## Current foundation and status
+## Current status
 
-- The frontend is a functioning UI prototype. It is not yet integrated with
-  the backend API.
-- The backend currently provides the NestJS scaffold and a basic health
-  endpoint at `/api/v1/health`. Product, account, cart, order, and payment API
-  features still need to be implemented.
-- The Prisma baseline migration is applied to the Neon development database.
-  The development seed has been run and verified: 20 products and 6 categories.
-- The Neon project is development-only. Do not use it for production data.
-- Docker Compose is for local development only. Its credentials are not
-  production secrets.
-
-This is a development foundation, not a production-ready commerce system.
-Authentication, authorization, order/payment workflows, inventory concurrency,
-production monitoring, and deployment safeguards still need implementation.
+- The frontend is integrated with the backend API. It uses `VITE_API_BASE_URL`
+  and falls back to demo catalogue data when the API is unreachable.
+- The backend provides auth (register, email verification, login, refresh,
+  profile, admin user management), product catalogue with search, cart,
+  checkout with mock sandbox payment, orders, notifications, and sales reports.
+  The health endpoint is at `/api/v1/health` and Swagger docs at `/api/docs`.
+- Roles: CUSTOMER and ADMIN. Admin routes are separate from the storefront.
+- The Prisma schema uses PostgreSQL. Migrations are in
+  `backend/prisma/migrations/`. The seed script is idempotent and runs on
+  backend container startup; it refuses to run in production.
+- Docker Compose runs PostgreSQL, RabbitMQ, Redis, backend, and frontend.
+  Credentials in `docker-compose.yml` are local development placeholders.
+- Tests: 143 backend unit tests and 88 integration/e2e tests pass. Frontend
+  and backend builds pass. CI runs in `.github/workflows/ci.yml`.
+- Deployment: `.github/workflows/deploy.yml` triggers Render (and optional
+  Vercel) deploys after CI on `main`.
 
 ## Getting started
 
@@ -123,15 +125,14 @@ shadow database.
 
 ### Message to send the team
 
-> Hi team, the shared Eco-Cart foundation is ready for development. The repo
-> has the React/Vite frontend, a NestJS API scaffold, a Prisma/PostgreSQL
-> baseline, and a Neon development database seeded with 20 products across 6
-> categories. Please clone the repo and follow the README setup. Use your own
-> ignored `.env` and, for Neon work, your own development branch/role. Never
-> commit or post database passwords or JWT secrets. The API is still a
-> foundation: product, auth, cart, order, and payment features need to be built
-> and reviewed before production hosting. Please coordinate schema changes
-> through migrations and pull requests.
+> Hi team, Eco-Cart now has a working React/Vite frontend integrated with a
+> NestJS API: auth with email verification, product catalogue with search,
+> cart, checkout with mock sandbox payment, orders, notifications, and admin
+> reports. The database is PostgreSQL via Prisma with migrations and an
+> idempotent seed. Please clone the repo and follow the README setup. Use your
+> own ignored `.env`; never commit or post database passwords or JWT secrets.
+> Tests: 143 unit + 88 integration/e2e. Coordinate schema changes through
+> migrations and pull requests.
 
 ## Testing
 
