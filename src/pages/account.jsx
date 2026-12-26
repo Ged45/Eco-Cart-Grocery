@@ -13,8 +13,10 @@ import {
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useCart } from "../context/CartContext";
 import { useAuth } from "../context/AuthContext";
+import { authApi } from "../api/client";
 import { notificationsApi, ordersApi } from "../api/client";
 import NotificationList from "../components/NotificationList";
+import { ArrowRight, User as UserIcon } from "lucide-react";
 
 export function Account() {
   const navigate = useNavigate();
@@ -24,7 +26,8 @@ export function Account() {
   );
   const { favoriteItems, removeFavorite, orders, cancelOrder, refreshCart } =
     useCart();
-  const { user, logout, updateUser, accessToken, saveProfile } = useAuth();
+  const { user, logout, updateUser, accessToken, saveProfile, isLoggedIn } =
+    useAuth();
   const [serverOrders, setServerOrders] = useState([]);
   const [ordersLoading, setOrdersLoading] = useState(false);
   const [ordersError, setOrdersError] = useState("");
@@ -32,9 +35,18 @@ export function Account() {
   const [notifLoading, setNotifLoading] = useState(false);
   const [notifError, setNotifError] = useState("");
   const [profileMessage, setProfileMessage] = useState("");
+  const [sessionBlocked, setSessionBlocked] = useState(false);
+  const [sessionError, setSessionError] = useState("");
+
+  // A real backend account needs a real token. Demo sessions do not count.
+  const hasRealSession = Boolean(accessToken);
+
+  useEffect(() => {
+    setSessionBlocked(!hasRealSession);
+  }, [hasRealSession]);
 
   const loadNotifications = async () => {
-    if (!accessToken) return;
+    if (!hasRealSession) return;
     setNotifLoading(true);
     setNotifError("");
     try {
@@ -48,7 +60,7 @@ export function Account() {
   };
 
   useEffect(() => {
-    if (!accessToken || activeTab !== "orders") return;
+    if (!hasRealSession || activeTab !== "orders") return;
     let cancelled = false;
     const load = async () => {
       setOrdersLoading(true);
@@ -81,10 +93,10 @@ export function Account() {
     return () => {
       cancelled = true;
     };
-  }, [accessToken, activeTab]);
+  }, [hasRealSession, activeTab]);
 
   useEffect(() => {
-    if (!accessToken || activeTab !== "notifications") return;
+    if (!hasRealSession || activeTab !== "notifications") return;
     let cancelled = false;
     const load = async () => {
       setNotifLoading(true);
@@ -94,7 +106,7 @@ export function Account() {
         if (!cancelled) setNotifications(data.notifications ?? []);
       } catch (err) {
         if (!cancelled) {
-          setNotifError(err.message || "Unable to load notifications.");
+          setNotifError(err.message || "Unable to update notification.");
         }
       } finally {
         if (!cancelled) setNotifLoading(false);
@@ -104,13 +116,14 @@ export function Account() {
     return () => {
       cancelled = true;
     };
-  }, [accessToken, activeTab]);
+  }, [hasRealSession, activeTab]);
 
   const [profileForm, setProfileForm] = useState({
     firstName: user?.firstName || "",
     lastName: user?.lastName || "",
     email: user?.email || "",
     phone: user?.phone || "",
+    password: "",
   });
 
   useEffect(() => {
@@ -120,6 +133,7 @@ export function Account() {
         lastName: user.lastName || "",
         email: user.email || "",
         phone: user.phone || "",
+        password: "",
       });
     }
   }, [user]);
@@ -127,6 +141,19 @@ export function Account() {
   const handleLogout = () => {
     logout();
     navigate("/login");
+  };
+
+  const handleSignIn = async () => {
+    setSessionError("");
+    try {
+      await authApi.login({
+        email: profileForm.email,
+        password: profileForm.password,
+      });
+      // AuthProvider now stores the real token from the backend.
+    } catch (err) {
+      setSessionError(err.message || "Sign in failed.");
+    }
   };
 
   const handleSaveProfile = async (event) => {
@@ -243,6 +270,35 @@ export function Account() {
     },
   ];
 
+  if (!hasRealSession) {
+    return (
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <div className="max-w-md mx-auto bg-white rounded-xl shadow-md p-8 text-center">
+          <h1 className="text-3xl font-bold text-gray-900 mb-2">My Account</h1>
+          <p className="text-gray-600 mb-6">
+            Log in or create an account to continue.
+          </p>
+          <div className="flex flex-col sm:flex-row gap-3 justify-center">
+            <button
+              type="button"
+              onClick={() => navigate("/login")}
+              className="flex-1 bg-green-600 hover:bg-green-700 text-white py-3 rounded-lg font-semibold"
+            >
+              Log in
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate("/signup")}
+              className="flex-1 bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 py-3 rounded-lg font-semibold"
+            >
+              Create account
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
       {/* Header */}
@@ -301,6 +357,93 @@ export function Account() {
           animate={{ opacity: 1, x: 0 }}
           className="lg:col-span-3"
         >
+          {sessionBlocked && (
+            <div className="bg-white rounded-xl shadow-md p-8">
+              <div className="text-center">
+                <div className="w-16 h-16 mx-auto mb-4 bg-green-100 rounded-full flex items-center justify-center">
+                  <UserIcon className="w-8 h-8 text-green-600" />
+                </div>
+
+                <h2 className="text-2xl font-bold text-gray-900 mb-2">
+                  Sign in to see your account
+                </h2>
+                <p className="text-gray-600 mb-6">
+                  You need a registered account to view orders, notifications,
+                  and saved details.
+                </p>
+
+                <div className="max-w-md mx-auto space-y-4">
+                  <input
+                    type="email"
+                    value={profileForm.email}
+                    onChange={(e) =>
+                      setProfileForm((prev) => ({
+                        ...prev,
+                        email: e.target.value,
+                      }))
+                    }
+                    placeholder="Email address"
+                    className="input"
+                    autoComplete="email"
+                    aria-label="Email address"
+                  />
+                  <input
+                    type="password"
+                    value={profileForm.password}
+                    onChange={(e) =>
+                      setProfileForm((prev) => ({
+                        ...prev,
+                        password: e.target.value,
+                      }))
+                    }
+                    placeholder="Password"
+                    className="input"
+                    autoComplete="current-password"
+                    aria-label="Password"
+                  />
+
+                  {sessionError && (
+                    <p className="rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-700">
+                      {sessionError}
+                    </p>
+                  )}
+
+                  <div className="flex flex-col sm:flex-row gap-3 justify-center">
+                    <button
+                      type="button"
+                      onClick={handleSignIn}
+                      className="flex-1 bg-green-600 hover:bg-green-700 text-white py-3 rounded-lg font-semibold flex items-center justify-center gap-2"
+                    >
+                      Sign in
+                      <ArrowRight className="w-5 h-5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSessionBlocked(false);
+                        navigate("/signup");
+                      }}
+                      className="flex-1 bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 py-3 rounded-lg font-semibold flex items-center justify-center gap-2"
+                    >
+                      Create account
+                      <ArrowRight className="w-5 h-5" />
+                    </button>
+                  </div>
+
+                  <p className="text-sm text-gray-500 text-center pt-2">
+                    Forgot your password?{" "}
+                    <button
+                      type="button"
+                      onClick={() => navigate("/forgot-password")}
+                      className="text-green-600 hover:underline"
+                    >
+                      Reset it here
+                    </button>
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
           <div className="bg-white rounded-xl shadow-md p-8">
             {/* PROFILE */}
             {activeTab === "profile" && (

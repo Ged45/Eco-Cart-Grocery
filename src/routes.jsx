@@ -11,6 +11,9 @@ import Account from "./pages/account";
 import Cart from "./pages/cart";
 import Login from "./pages/login";
 import Signup from "./pages/signup";
+import ForgotPassword from "./pages/forgotpassword";
+import VerifyEmail from "./pages/verify-email";
+import MockCheckout from "./pages/mock-checkout";
 
 import Categories from "./pages/categories";
 import AboutPage from "./pages/about";
@@ -36,6 +39,9 @@ const router = createBrowserRouter([
       { path: "account", element: <Account /> },
       { path: "login", element: <Login /> },
       { path: "signup", element: <Signup /> },
+      { path: "forgot-password", element: <ForgotPassword /> },
+      { path: "verify-email", element: <VerifyEmail /> },
+      { path: "mock-checkout/:reference", element: <MockCheckout /> },
       { path: "/", element: <HomeShop /> },
       { path: "product/:productId", element: <ProductDetail /> },
       { path: "categories", element: <Categories /> },

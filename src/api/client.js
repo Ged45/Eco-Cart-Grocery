@@ -144,6 +144,20 @@ export const authApi = {
       body: JSON.stringify(payload),
     });
   },
+  verifyEmail(token) {
+    return request("/auth/verify-email", {
+      auth: false,
+      method: "POST",
+      body: JSON.stringify({ token }),
+    });
+  },
+  resendVerification(email) {
+    return request("/auth/resend-verification", {
+      auth: false,
+      method: "POST",
+      body: JSON.stringify({ email }),
+    });
+  },
   login(payload) {
     return request("/auth/login", {
       auth: false,
@@ -263,6 +277,12 @@ export const adminApi = {
       accessToken,
       method: "PATCH",
       body: JSON.stringify(payload),
+    });
+  },
+  deleteUser(accessToken, id) {
+    return request(`/admin/users/${encodeURIComponent(id)}`, {
+      accessToken,
+      method: "DELETE",
     });
   },
   createProduct(accessToken, payload) {

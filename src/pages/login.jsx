@@ -6,12 +6,26 @@ import { useAuth } from "../context/AuthContext";
 
 export function Login() {
   const navigate = useNavigate();
-  const { signIn } = useAuth();
+  const { signIn, resendVerification } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
+  const [resendMessage, setResendMessage] = useState("");
+
+  const handleResend = async () => {
+    if (!email.trim()) return;
+    setResendMessage("Sending...");
+    try {
+      await resendVerification(email.trim());
+      setResendMessage(
+        "If the account exists and is not verified, a new verification email was sent."
+      );
+    } catch (err) {
+      setResendMessage(err.message || "Could not send the verification email.");
+    }
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -123,12 +137,26 @@ export function Login() {
             {error && (
               <div className="bg-red-50 border border-red-200 text-red-600 px-4 py-3 rounded-lg text-sm">
                 {error}
+                {error.toLowerCase().includes("verify your email") && (
+                  <button
+                    type="button"
+                    onClick={handleResend}
+                    className="mt-2 block text-green-700 underline"
+                  >
+                    Resend verification email
+                  </button>
+                )}
+              </div>
+            )}
+            {resendMessage && (
+              <div className="bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded-lg text-sm">
+                {resendMessage}
               </div>
             )}
 
             {/* Forgot */}
             <div className="text-right">
-              <Link to="/account" className="text-sm text-green-600">
+              <Link to="/forgot-password" className="text-sm text-green-600">
                 Forgot password?
               </Link>
             </div>
@@ -169,10 +197,6 @@ export function Login() {
         {/* Footer */}
         <div className="mt-6 text-center text-sm text-gray-500">
           🔒 Your information is secure and encrypted
-        </div>
-        <div className="mt-3 text-center text-xs text-gray-400">
-          Admin demo: use <span className="font-mono">admin@ecocart.dev</span>{" "}
-          with any password
         </div>
       </motion.div>
     </div>

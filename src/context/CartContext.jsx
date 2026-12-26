@@ -6,41 +6,20 @@ const CartContext = createContext();
 
 export const useCart = () => useContext(CartContext);
 
-// Legacy mock id → real Neon UUID, populated from the live seed.
-const PRODUCT_UUID_MAP = {
-  1: "4d56d630-98f2-4085-9c92-63c2a4245237",
-  2: "cd8028b9-0880-49ec-9618-f21c0765fa2d",
-  3: "45466565-89ec-4439-a6e8-fb0f511cd148",
-  4: "93a3d0ae-7d7c-4fab-8c50-72a2bd15997f",
-  5: "c3b95973-be04-4b87-94cf-dd959a3dee87",
-  6: "1a5772d7-2d51-4047-9f54-d02df9a89395",
-  7: "36fe27a2-a0f0-4973-94fc-c5b6b1c2a146",
-  8: "1ee25214-bb55-4061-b43f-5d6c9cb3e7ac",
-  9: "2c006e69-185a-4496-913e-6b18ea37c2df",
-  10: "29fcace4-a61c-4ff9-80a5-34942ba2a28d",
-  11: "d4331041-898c-499e-9061-c1687ecb9927",
-  12: "7678c4ff-9061-4017-85bd-4adf0d903035",
-  13: "6b7b5c6d-7112-4dc9-9d71-3f1820e1cf45",
-  14: "74e904e6-3ab9-488f-877b-01d6da499195",
-  15: "28d8ec11-6a30-4c71-8c32-2a1c50569c0d",
-  16: "1a6d467e-b40f-4bbc-84bb-fe65b45116ff",
-  17: "cd92bf62-03f3-4f88-b11a-9ac029096309",
-  18: "70a92e27-ea8d-4e5a-8ca9-d85e006d9979",
-  19: "852a405d-b3c9-4e4a-8996-6bae6c299ae9",
-  20: "0e93e85b-cffe-4f1d-86f5-47c2ad0b0d95",
-};
-
 const API_BASE =
   import.meta.env.VITE_API_BASE_URL ?? "http://localhost:3000/api/v1";
 
 const PRODUCT_ID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-// Resolve a product UUID from server items, catalogue items, or legacy mock ids.
+// Resolve a product UUID from server items or catalogue items.
+// The API returns the real product UUID as `uuid` and keeps the legacy id as `id`.
 const resolveProductId = (item) => {
-  if (PRODUCT_ID_RE.test(String(item?.productId ?? ""))) return item.productId;
-  if (PRODUCT_ID_RE.test(String(item?.id ?? ""))) return String(item.id);
-  return PRODUCT_UUID_MAP[String(item?.id)];
+  const candidates = [item?.productId, item?.uuid, item?.id];
+  const match = candidates.find((value) =>
+    PRODUCT_ID_RE.test(String(value ?? ""))
+  );
+  return match ? String(match) : undefined;
 };
 
 const normaliseLocalCartItem = (item) => ({
@@ -300,23 +279,6 @@ export const CartProvider = ({ children }) => {
     setFavoriteItems(saved.favoriteItems);
     setOrders(saved.orders);
   }, [accountId, isAdmin, accessToken]);
-
-  // Sync the simulated user to Neon so the FK on Order is satisfied when
-  // a checkout is placed. Runs once per user session. No-op for admins.
-  useEffect(() => {
-    if (!user?.userId || isAdmin) return;
-    fetch(`${API_BASE}/auth/sync`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        id: user.userId,
-        email: user.email,
-        fullName: user.fullName ?? user.email,
-      }),
-    }).catch(() => {
-      // Backend unavailable — order will fall back to local simulation.
-    });
-  }, [user?.userId, isAdmin, user?.email, user?.fullName]);
 
   useEffect(() => {
     // Never persist state for admin accounts.

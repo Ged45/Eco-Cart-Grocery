@@ -27,6 +27,12 @@ docker compose ps
 # RabbitMQ Management: http://localhost:15672 (user: ecocart, pass: ecocart_local_only)
 ```
 
+When the backend container starts, it applies migrations and runs the
+development seed (`npm run prisma:seed`). The seed is idempotent: it inserts
+missing categories and products and leaves existing rows unchanged. The admin
+user is created only when `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` are set
+in the root `.env` file (the file Docker Compose reads for `${...}` values).
+
 ## 3. Services
 
 | Service | Image | Port (host) | Purpose |
@@ -63,7 +69,7 @@ Multi-stage build:
 1. Install dependencies.
 2. Generate Prisma client.
 3. Build TypeScript.
-4. Production image with only runtime deps.
+4. Runtime image that applies migrations, runs the idempotent seed, then starts the API.
 
 ### Frontend (`Dockerfile`)
 
@@ -104,4 +110,4 @@ docker compose build --no-cache
 | Port 5432 already in use | Stop local PostgreSQL or change port mapping |
 | Backend fails to connect to DB | Ensure postgres service is healthy: `docker compose ps` |
 | Migrations not applied | Run `docker compose exec backend npx prisma migrate deploy` |
-| Seed data missing | Run `docker compose exec backend npm run db:seed` |
+| Seed data missing | Check `docker compose logs backend` for `Seed complete` or a seed warning. You can also run `docker compose exec backend npm run db:seed` (safe to rerun) |

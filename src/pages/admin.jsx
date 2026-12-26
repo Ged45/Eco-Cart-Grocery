@@ -8,6 +8,12 @@ import {
   X,
   AlertTriangle,
   LogOut,
+  Package,
+  PackageOpen,
+  CheckCircle2,
+  Activity,
+  History,
+  Loader2,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
@@ -81,13 +87,55 @@ function formatDate(dateStr) {
 }
 
 // ── Detail slide-over ────────────────────────────────────────────────────────
-function OrderDetail({ order, adminId, accessToken, onClose, onStatusChange }) {
-  const [updating, setUpdating] = useState(false);
+function OrderDetail({ order, accessToken, onClose, onStatusChange }) {
+  const [updatingStatus, setUpdatingStatus] = useState(null);
   const [updateError, setUpdateError] = useState(null);
+  const [history, setHistory] = useState([]);
+  const [historyLoading, setHistoryLoading] = useState(true);
   const nextStatuses = NEXT_STATUSES[order.status] ?? [];
 
+  useEffect(() => {
+    const onKey = (event) => {
+      if (event.key === "Escape") onClose();
+    };
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [onClose]);
+
+  const loadHistory = useCallback(async () => {
+    if (!accessToken) {
+      setHistoryLoading(false);
+      return;
+    }
+    setHistoryLoading(true);
+    try {
+      const res = await fetch(
+        `${API_BASE}/admin/orders/${order.id}/status-history`,
+        {
+          headers: { Authorization: `Bearer ${accessToken}` },
+        },
+      );
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      setHistory(Array.isArray(data) ? data : (data.history ?? []));
+    } catch {
+      setHistory([]);
+    } finally {
+      setHistoryLoading(false);
+    }
+  }, [accessToken, order.id]);
+
+  useEffect(() => {
+    loadHistory();
+  }, [loadHistory]);
+
   const handleStatusChange = async (newStatus) => {
-    setUpdating(true);
+    setUpdatingStatus(newStatus);
     setUpdateError(null);
     try {
       const res = await fetch(`${API_BASE}/orders/${order.id}/status`, {
@@ -95,7 +143,6 @@ function OrderDetail({ order, adminId, accessToken, onClose, onStatusChange }) {
         headers: {
           "Content-Type": "application/json",
           ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
-          "x-admin-id": adminId,
         },
         body: JSON.stringify({ status: newStatus }),
       });
@@ -105,10 +152,11 @@ function OrderDetail({ order, adminId, accessToken, onClose, onStatusChange }) {
       }
       const updated = await res.json();
       onStatusChange(updated);
+      await loadHistory();
     } catch (err) {
       setUpdateError(err.message);
     } finally {
-      setUpdating(false);
+      setUpdatingStatus(null);
     }
   };
 
@@ -119,6 +167,8 @@ function OrderDetail({ order, adminId, accessToken, onClose, onStatusChange }) {
       exit={{ x: "100%" }}
       transition={{ type: "tween", duration: 0.25 }}
       className="fixed inset-y-0 right-0 w-full sm:w-[480px] bg-white shadow-2xl z-50 flex flex-col"
+      role="dialog"
+      aria-label={`Order ${shortId(order.id)} details`}
     >
       {/* Header */}
       <div className="flex items-center justify-between px-6 py-4 border-b">
@@ -126,7 +176,11 @@ function OrderDetail({ order, adminId, accessToken, onClose, onStatusChange }) {
           <p className="font-bold text-gray-900">Order #{shortId(order.id)}</p>
           <p className="text-xs text-gray-400 mt-0.5 font-mono">{order.id}</p>
         </div>
-        <button onClick={onClose} className="p-2 rounded-lg hover:bg-gray-100">
+        <button
+          onClick={onClose}
+          className="p-2 rounded-lg hover:bg-gray-100 transition-colors"
+          aria-label="Close order details"
+        >
           <X className="w-5 h-5 text-gray-500" />
         </button>
       </div>
@@ -146,22 +200,32 @@ function OrderDetail({ order, adminId, accessToken, onClose, onStatusChange }) {
                 {nextStatuses.map((s) => (
                   <button
                     key={s}
-                    disabled={updating}
+                    disabled={updatingStatus !== null}
                     onClick={() => handleStatusChange(s)}
-                    className={`text-xs px-3 py-1.5 rounded-lg border font-medium transition-colors disabled:opacity-50
-                      ${STATUS_STYLES[s] ?? "bg-gray-50 border-gray-200 text-gray-600"} hover:opacity-80`}
+                    className={`text-xs px-3 py-1.5 rounded-lg border font-medium transition-all disabled:opacity-50 inline-flex items-center gap-1
+                      ${STATUS_STYLES[s] ?? "bg-gray-50 border-gray-200 text-gray-600"} hover:opacity-80 active:scale-95`}
                   >
-                    {updating ? "…" : s}
+                    {updatingStatus === s && (
+                      <Loader2 className="w-3 h-3 animate-spin" />
+                    )}
+                    {s}
                   </button>
                 ))}
               </div>
             )}
           </div>
-          {updateError && (
-            <p className="mt-2 text-xs text-red-600 bg-red-50 px-3 py-2 rounded-lg">
-              {updateError}
-            </p>
-          )}
+          <AnimatePresence>
+            {updateError && (
+              <motion.p
+                initial={{ opacity: 0, y: -4 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0 }}
+                className="mt-2 text-xs text-red-600 bg-red-50 px-3 py-2 rounded-lg"
+              >
+                {updateError}
+              </motion.p>
+            )}
+          </AnimatePresence>
         </section>
 
         {/* Meta */}
@@ -278,6 +342,54 @@ function OrderDetail({ order, adminId, accessToken, onClose, onStatusChange }) {
             </div>
           </section>
         )}
+
+        {/* Activity timeline */}
+        <section>
+          <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2 flex items-center gap-1.5">
+            <History className="w-3.5 h-3.5" />
+            Activity
+          </p>
+          {historyLoading ? (
+            <div className="flex items-center gap-2 text-xs text-gray-400 bg-gray-50 rounded-lg px-4 py-3">
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              Loading history…
+            </div>
+          ) : history.length === 0 ? (
+            <p className="text-xs text-gray-400 bg-gray-50 rounded-lg px-4 py-3">
+              No status history recorded yet.
+            </p>
+          ) : (
+            <ol className="relative ml-2 space-y-3 border-l border-gray-200 pl-4">
+              {history.map((entry, i) => {
+                const latest = i === history.length - 1;
+                return (
+                  <motion.li
+                    key={entry.id ?? i}
+                    initial={{ opacity: 0, x: -6 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    transition={{ delay: Math.min(i * 0.04, 0.4) }}
+                    className="relative"
+                  >
+                    <span
+                      className={`absolute -left-[21px] top-1 h-2.5 w-2.5 rounded-full border-2 border-white ${
+                        latest ? "bg-green-600" : "bg-gray-300"
+                      }`}
+                    />
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <StatusBadge status={entry.toStatus} />
+                      <span className="text-[11px] text-gray-400">
+                        {new Date(entry.createdAt).toLocaleString()}
+                      </span>
+                    </div>
+                    {entry.note && (
+                      <p className="mt-1 text-xs text-gray-600">{entry.note}</p>
+                    )}
+                  </motion.li>
+                );
+              })}
+            </ol>
+          )}
+        </section>
       </div>
     </motion.div>
   );
@@ -314,15 +426,6 @@ export function AdminPage() {
   const navigate = useNavigate();
   const { user, isAdmin, sessionReady, logout, accessToken } = useAuth();
 
-  // Guard — redirect non-admins once session is settled.
-  useEffect(() => {
-    if (sessionReady && !isAdmin) navigate("/login", { replace: true });
-  }, [sessionReady, isAdmin, navigate]);
-
-  if (!sessionReady) return null;
-
-  const adminId = user?.adminId ?? "";
-
   const [orders, setOrders] = useState([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(0);
@@ -332,13 +435,21 @@ export function AdminPage() {
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [sweeping, setSweeping] = useState(false);
   const [sweepResult, setSweepResult] = useState(null);
+  const [statusCounts, setStatusCounts] = useState({});
   const fetchRef = useRef(0);
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
+  // Guard — redirect non-admins once session is settled.
+  useEffect(() => {
+    if (sessionReady && (!isAdmin || !accessToken)) {
+      navigate("/login", { replace: true });
+    }
+  }, [sessionReady, isAdmin, accessToken, navigate]);
+
   const fetchOrders = useCallback(
     async (pg, status) => {
-      if (!adminId) return;
+      if (!accessToken) return;
       const id = ++fetchRef.current;
       setLoading(true);
       setFetchError(null);
@@ -350,8 +461,7 @@ export function AdminPage() {
         if (status !== "ALL") params.set("status", status);
         const res = await fetch(`${API_BASE}/admin/orders?${params}`, {
           headers: {
-            ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
-            "x-admin-id": adminId,
+            Authorization: `Bearer ${accessToken}`,
           },
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -365,29 +475,63 @@ export function AdminPage() {
         if (id === fetchRef.current) setLoading(false);
       }
     },
-    [adminId, accessToken],
+    [accessToken],
   );
 
-  // Fetch order detail when selected from the list.
-  const openDetail = async (summaryOrder) => {
+  const fetchStatusCounts = useCallback(async () => {
+    if (!accessToken) return;
     try {
-      const res = await fetch(`${API_BASE}/admin/orders/${summaryOrder.id}`, {
-        headers: {
-          ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
-          "x-admin-id": adminId,
-        },
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      setSelectedOrder(await res.json());
+      const entries = await Promise.all(
+        STATUS_OPTIONS.filter((s) => s !== "ALL").map(async (s) => {
+          const res = await fetch(
+            `${API_BASE}/admin/orders?limit=1&status=${s}`,
+            { headers: { Authorization: `Bearer ${accessToken}` } },
+          );
+          if (!res.ok) return [s, null];
+          const data = await res.json().catch(() => ({}));
+          return [s, typeof data.total === "number" ? data.total : null];
+        }),
+      );
+      setStatusCounts(Object.fromEntries(entries));
     } catch {
-      // Fall back to showing summary data if detail fetch fails.
-      setSelectedOrder(summaryOrder);
+      // Counts are optional; the list still works without them.
     }
-  };
+  }, [accessToken]);
+
+  // Fetch order detail when selected from the list.
+  const openDetail = useCallback(
+    async (summaryOrder) => {
+      if (!accessToken) return;
+      try {
+        const res = await fetch(
+          `${API_BASE}/admin/orders/${summaryOrder.id}`,
+          {
+            headers: {
+              Authorization: `Bearer ${accessToken}`,
+            },
+          },
+        );
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        setSelectedOrder(await res.json());
+      } catch {
+        // Fall back to showing summary data if detail fetch fails.
+        setSelectedOrder(summaryOrder);
+      }
+    },
+    [accessToken],
+  );
+
+  const closeDetail = useCallback(() => setSelectedOrder(null), []);
 
   useEffect(() => {
+    if (!isAdmin || !accessToken) return;
     fetchOrders(page, statusFilter);
-  }, [fetchOrders, page, statusFilter]);
+  }, [fetchOrders, page, statusFilter, isAdmin, accessToken]);
+
+  useEffect(() => {
+    if (!isAdmin || !accessToken) return;
+    fetchStatusCounts();
+  }, [fetchStatusCounts, isAdmin, accessToken]);
 
   const handleStatusFilterChange = (s) => {
     setStatusFilter(s);
@@ -401,6 +545,12 @@ export function AdminPage() {
         o.id === updatedOrder.id ? { ...o, status: updatedOrder.status } : o,
       ),
     );
+    fetchStatusCounts();
+  };
+
+  const handleRefresh = () => {
+    fetchOrders(page, statusFilter);
+    fetchStatusCounts();
   };
 
   const handleSweep = async () => {
@@ -410,14 +560,14 @@ export function AdminPage() {
       const res = await fetch(`${API_BASE}/orders/expire-pending`, {
         method: "POST",
         headers: {
-          ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
-          "x-admin-id": adminId,
+          Authorization: `Bearer ${accessToken}`,
         },
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       setSweepResult({ ok: true, expired: data.expired });
       fetchOrders(page, statusFilter);
+      fetchStatusCounts();
     } catch (err) {
       setSweepResult({ ok: false, message: err.message });
     } finally {
@@ -430,12 +580,50 @@ export function AdminPage() {
     navigate("/login");
   };
 
-  if (!isAdmin) return null;
+  if (!sessionReady) return null;
+  if (!isAdmin || !accessToken) return null;
+
+  const statusValues = Object.values(statusCounts);
+  const countsReady = statusValues.some((value) => typeof value === "number");
+  const sumStatuses = (...statuses) =>
+    statuses.reduce((sum, s) => sum + (statusCounts[s] ?? 0), 0);
+  const allOrdersCount = countsReady
+    ? statusValues.reduce((sum, value) => sum + (value ?? 0), 0)
+    : null;
+
+  const statCards = [
+    {
+      label: "Total orders",
+      value: allOrdersCount ?? (loading ? null : total),
+      icon: Package,
+      tone: "bg-green-50 text-green-700",
+    },
+    {
+      label: "Awaiting payment",
+      value: countsReady ? statusCounts.PENDING_PAYMENT ?? 0 : null,
+      icon: Clock,
+      tone: "bg-yellow-50 text-yellow-700",
+    },
+    {
+      label: "In progress",
+      value: countsReady
+        ? sumStatuses("CONFIRMED", "PROCESSING", "SHIPPED")
+        : null,
+      icon: Activity,
+      tone: "bg-blue-50 text-blue-700",
+    },
+    {
+      label: "Delivered",
+      value: countsReady ? statusCounts.DELIVERED ?? 0 : null,
+      icon: CheckCircle2,
+      tone: "bg-green-50 text-green-700",
+    },
+  ];
 
   return (
     <div className="min-h-screen bg-gray-50">
       {/* Top bar */}
-      <div className="bg-white border-b sticky top-0 z-30">
+      <div className="bg-white border-b sticky top-0 z-30 shadow-sm">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <div className="w-7 h-7 bg-green-600 rounded-lg flex items-center justify-center">
@@ -471,7 +659,7 @@ export function AdminPage() {
           <div>
             <h1 className="text-2xl font-bold text-gray-900">Orders</h1>
             <p className="text-sm text-gray-500 mt-0.5">
-              {total} order{total !== 1 ? "s" : ""} total
+              {total} order{total !== 1 ? "s" : ""} in the current view
             </p>
           </div>
           <div className="flex items-center gap-3 flex-wrap">
@@ -479,16 +667,16 @@ export function AdminPage() {
             <button
               onClick={handleSweep}
               disabled={sweeping}
-              className="flex items-center gap-2 px-4 py-2 text-sm border border-yellow-300 text-yellow-700 bg-yellow-50 rounded-lg hover:bg-yellow-100 disabled:opacity-50 transition-colors"
+              className="flex items-center gap-2 px-4 py-2 text-sm border border-yellow-300 text-yellow-700 bg-yellow-50 rounded-lg hover:bg-yellow-100 disabled:opacity-50 transition-colors active:scale-95"
             >
-              <Clock className="w-4 h-4" />
+              <Clock className={`w-4 h-4 ${sweeping ? "animate-spin" : ""}`} />
               {sweeping ? "Sweeping…" : "Expire Pending"}
             </button>
             {/* Refresh */}
             <button
-              onClick={() => fetchOrders(page, statusFilter)}
+              onClick={handleRefresh}
               disabled={loading}
-              className="flex items-center gap-2 px-4 py-2 text-sm border border-gray-200 text-gray-600 bg-white rounded-lg hover:bg-gray-50 disabled:opacity-50 transition-colors"
+              className="flex items-center gap-2 px-4 py-2 text-sm border border-gray-200 text-gray-600 bg-white rounded-lg hover:bg-gray-50 disabled:opacity-50 transition-colors active:scale-95"
             >
               <RefreshCw
                 className={`w-4 h-4 ${loading ? "animate-spin" : ""}`}
@@ -496,6 +684,39 @@ export function AdminPage() {
               Refresh
             </button>
           </div>
+        </div>
+
+        {/* Stat cards */}
+        <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
+          {statCards.map((card, idx) => {
+            const Icon = card.icon;
+            return (
+              <motion.div
+                key={card.label}
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: idx * 0.05, duration: 0.25 }}
+                whileHover={{ y: -3 }}
+                className="flex items-center gap-3 rounded-xl border border-gray-200 bg-white p-4 shadow-sm"
+              >
+                <div className={`rounded-full p-2.5 ${card.tone}`}>
+                  <Icon className="h-5 w-5" />
+                </div>
+                <div className="min-w-0">
+                  <p className="truncate text-xs text-gray-500 sm:text-sm">
+                    {card.label}
+                  </p>
+                  {card.value === null ? (
+                    <div className="mt-1 h-6 w-12 animate-pulse rounded bg-gray-200" />
+                  ) : (
+                    <p className="text-xl font-bold text-gray-900">
+                      {card.value}
+                    </p>
+                  )}
+                </div>
+              </motion.div>
+            );
+          })}
         </div>
 
         {/* Sweep result banner */}
@@ -516,7 +737,11 @@ export function AdminPage() {
                   ? `Sweep complete — ${sweepResult.expired} order${sweepResult.expired !== 1 ? "s" : ""} expired.`
                   : `Sweep failed: ${sweepResult.message}`}
               </span>
-              <button onClick={() => setSweepResult(null)} className="shrink-0">
+              <button
+                onClick={() => setSweepResult(null)}
+                className="shrink-0"
+                aria-label="Dismiss sweep result"
+              >
                 <X className="w-4 h-4" />
               </button>
             </motion.div>
@@ -525,19 +750,35 @@ export function AdminPage() {
 
         {/* Status filter tabs */}
         <div className="flex gap-1.5 flex-wrap mb-5 overflow-x-auto pb-1">
-          {STATUS_OPTIONS.map((s) => (
-            <button
-              key={s}
-              onClick={() => handleStatusFilterChange(s)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${
-                statusFilter === s
-                  ? "bg-green-600 text-white"
-                  : "bg-white border border-gray-200 text-gray-600 hover:border-green-300 hover:text-green-700"
-              }`}
-            >
-              {s === "ALL" ? "All Statuses" : s}
-            </button>
-          ))}
+          {STATUS_OPTIONS.map((s) => {
+            const active = statusFilter === s;
+            const count =
+              s === "ALL" ? allOrdersCount : statusCounts[s];
+            return (
+              <button
+                key={s}
+                onClick={() => handleStatusFilterChange(s)}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-all active:scale-95 ${
+                  active
+                    ? "bg-green-600 text-white"
+                    : "bg-white border border-gray-200 text-gray-600 hover:border-green-300 hover:text-green-700"
+                }`}
+              >
+                {s === "ALL" ? "All Statuses" : s}
+                {typeof count === "number" && (
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
+                      active
+                        ? "bg-white/20 text-white"
+                        : "bg-gray-100 text-gray-500"
+                    }`}
+                  >
+                    {count}
+                  </span>
+                )}
+              </button>
+            );
+          })}
         </div>
 
         {/* Error state */}
@@ -569,7 +810,7 @@ export function AdminPage() {
             </div>
           ) : orders.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-20 text-gray-400 gap-2">
-              <span className="text-2xl">📦</span>
+              <PackageOpen className="w-8 h-8 text-gray-300" />
               <span className="text-sm">No orders found</span>
             </div>
           ) : (
@@ -577,15 +818,29 @@ export function AdminPage() {
               <motion.div
                 key={order.id}
                 layout
+                role="button"
+                tabIndex={0}
+                aria-label={`Open order ${shortId(order.id)}`}
                 onClick={() => openDetail(order)}
-                className="grid grid-cols-1 md:grid-cols-[2fr_1.5fr_1fr_1fr_1fr_1.5fr] gap-2 md:gap-4 items-center px-5 py-4 border-b last:border-b-0 hover:bg-gray-50 cursor-pointer transition-colors"
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    openDetail(order);
+                  }
+                }}
+                className="group grid grid-cols-1 md:grid-cols-[2fr_1.5fr_1fr_1fr_1fr_1.5fr] gap-2 md:gap-4 items-center px-5 py-4 border-b last:border-b-0 hover:bg-gray-50 focus:outline-none focus:bg-green-50/40 cursor-pointer transition-colors"
               >
                 {/* Order id */}
-                <div>
-                  <p className="font-mono font-semibold text-sm text-gray-900">
-                    #{shortId(order.id)}
-                  </p>
-                  <p className="text-xs text-gray-400 truncate">{order.id}</p>
+                <div className="flex items-center gap-2 min-w-0">
+                  <div className="min-w-0">
+                    <p className="font-mono font-semibold text-sm text-gray-900">
+                      #{shortId(order.id)}
+                    </p>
+                    <p className="text-xs text-gray-400 truncate">
+                      {order.id}
+                    </p>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-gray-300 opacity-0 -translate-x-1 transition-all group-hover:opacity-100 group-hover:translate-x-0 shrink-0" />
                 </div>
                 {/* Customer */}
                 <div>
@@ -631,6 +886,7 @@ export function AdminPage() {
                 onClick={() => setPage((p) => Math.max(0, p - 1))}
                 disabled={page === 0}
                 className="p-2 rounded-lg border border-gray-200 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed"
+                aria-label="Previous page"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
@@ -638,6 +894,7 @@ export function AdminPage() {
                 onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
                 disabled={page >= totalPages - 1}
                 className="p-2 rounded-lg border border-gray-200 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed"
+                aria-label="Next page"
               >
                 <ChevronRight className="w-4 h-4" />
               </button>
@@ -656,15 +913,14 @@ export function AdminPage() {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              onClick={() => setSelectedOrder(null)}
-              className="fixed inset-0 bg-black/30 z-40"
+              onClick={closeDetail}
+              className="fixed inset-0 bg-black/30 backdrop-blur-[2px] z-40"
             />
             <OrderDetail
               key="detail"
               order={selectedOrder}
-              adminId={adminId}
               accessToken={accessToken}
-              onClose={() => setSelectedOrder(null)}
+              onClose={closeDetail}
               onStatusChange={handleDetailStatusChange}
             />
           </>

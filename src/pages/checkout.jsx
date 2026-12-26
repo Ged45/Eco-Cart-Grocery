@@ -556,7 +556,10 @@ function PaymentStatus({
   const validCheckoutUrl = (() => {
     try {
       const url = new URL(checkoutUrl);
-      return ["https:", "http:"].includes(url.protocol) ? url.href : null;
+      if (!["https:", "http:"].includes(url.protocol)) return null;
+      // Older sandbox orders stored an unreachable .invalid link.
+      if (url.hostname.endsWith(".invalid")) return null;
+      return url.href;
     } catch {
       return null;
     }
@@ -580,7 +583,7 @@ function PaymentStatus({
       )}
       {!validCheckoutUrl && (
         <p className="text-sm text-amber-800" role="alert">
-          The server did not return a usable hosted payment URL.
+          No hosted payment page is available for this order. Use the sandbox verify button below.
         </p>
       )}
       <label className="block text-sm font-medium text-gray-700">

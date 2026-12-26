@@ -32,7 +32,7 @@ export default function CartPage() {
         <div className="mx-auto max-w-xl rounded-xl bg-white p-8 text-center shadow">
           <h2 className="mb-3 text-2xl font-bold text-gray-900">Cart unavailable</h2>
           <p className="mb-6 text-red-700" role="alert">
-            {cartError || "Sign in with an authenticated account to access your cart. The KAN-1 JWT integration is not available yet."}
+            {cartError || "Sign in to access your cart."}
           </p>
           {cartAuthenticated ? (
             <button

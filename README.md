@@ -108,7 +108,8 @@ IDs are not valid backend product IDs.
 3. Clone the repository and follow the frontend/backend setup above.
 4. From `backend/`, run `npm run prisma:generate`,
    `npm run prisma:migrate:deploy`, and `npm run db:seed` for a new development
-   branch. The seed is safe to rerun in development; it is disabled in
+   branch. The seed is safe to rerun in development and runs automatically when
+   the backend container starts under Docker Compose; it is disabled in
    production.
 5. Work on a feature branch and submit a pull request. Coordinate schema
    changes with the team; commit Prisma schema and migration files, never

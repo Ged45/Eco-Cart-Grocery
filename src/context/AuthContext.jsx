@@ -145,12 +145,23 @@ export const AuthProvider = ({ children }) => {
     [applyApiSession]
   );
 
-  const register = useCallback(
-    async (formData) => {
-      const payload = await authApi.register(formData);
+  const register = useCallback(async (formData) => {
+    // Registration now sends a Brevo verification email. No session is
+    // created until the user opens the verification link.
+    return authApi.register(formData);
+  }, []);
+
+  const verifyEmail = useCallback(
+    async (token) => {
+      const payload = await authApi.verifyEmail(token);
       return applyApiSession(payload);
     },
     [applyApiSession]
+  );
+
+  const resendVerification = useCallback(
+    (email) => authApi.resendVerification(email),
+    []
   );
 
   const logout = useCallback(() => {
@@ -191,6 +202,8 @@ export const AuthProvider = ({ children }) => {
       login,
       signIn,
       register,
+      verifyEmail,
+      resendVerification,
       logout,
       updateUser,
       saveProfile,
@@ -204,6 +217,8 @@ export const AuthProvider = ({ children }) => {
       login,
       signIn,
       register,
+      verifyEmail,
+      resendVerification,
       logout,
       updateUser,
       saveProfile,
