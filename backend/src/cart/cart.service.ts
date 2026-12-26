@@ -39,12 +39,27 @@ export class CartService {
   constructor(private readonly prisma: PrismaService) {}
 
   async getCart(userId: string): Promise<CartResponseDto> {
-    const cart = await this.prisma.cart.upsert({
-      where: { userId },
-      create: { userId },
-      update: {},
-      include: cartInclude,
-    });
+    let cart: CartWithItems;
+    try {
+      cart = await this.prisma.cart.upsert({
+        where: { userId },
+        create: { userId },
+        update: {},
+        include: cartInclude,
+      });
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        cart = await this.prisma.cart.findUniqueOrThrow({
+          where: { userId },
+          include: cartInclude,
+        });
+      } else {
+        throw error;
+      }
+    }
 
     return this.toCartResponse(cart);
   }
@@ -73,11 +88,26 @@ export class CartService {
     this.assertQuantity(quantity);
 
     await this.runSerializableTransaction(async (transaction) => {
-      const cart = await transaction.cart.upsert({
-        where: { userId },
-        create: { userId },
-        update: {},
-      });
+      let cart: { id: string };
+      try {
+        cart = await transaction.cart.upsert({
+          where: { userId },
+          create: { userId },
+          update: {},
+        });
+      } catch (error) {
+        if (
+          error instanceof Prisma.PrismaClientKnownRequestError &&
+          error.code === 'P2002'
+        ) {
+          cart = await transaction.cart.findUniqueOrThrow({
+            where: { userId },
+            select: { id: true },
+          });
+        } else {
+          throw error;
+        }
+      }
       const product = await transaction.product.findUnique({
         where: { id: productId },
         select: { id: true, stock: true, isActive: true },
