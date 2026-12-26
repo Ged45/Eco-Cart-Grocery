@@ -293,11 +293,21 @@ export class LiveChapaGateway implements PaymentGateway {
 
 export function normalizeChapaPhoneNumber(phone: string): string {
   const digits = phone.replace(/\D/g, '');
+  // Already international (Ethiopia country code).
   if (digits.startsWith('251') && digits.length === 12) {
-    return `0${digits.slice(3)}`;
+    return digits;
   }
+  // International form with a leading international prefix (00251...).
+  if (digits.startsWith('00251') && digits.length === 14) {
+    return digits.slice(2);
+  }
+  // Local 10-digit form (09.../07...).
+  if (digits.length === 10 && (digits.startsWith('09') || digits.startsWith('07'))) {
+    return `251${digits.slice(1)}`;
+  }
+  // 9-digit local form (9.../7...).
   if (digits.length === 9 && (digits.startsWith('9') || digits.startsWith('7'))) {
-    return `0${digits}`;
+    return `251${digits}`;
   }
   return digits;
 }
