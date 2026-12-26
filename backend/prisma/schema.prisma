@@ -43,11 +43,25 @@ model User {
   passwordHash String
   role         Role           @default(CUSTOMER)
   isActive     Boolean        @default(true)
+  emailVerified   Boolean    @default(false)
+  emailVerifiedAt DateTime?
   cart         Cart?
   orders       Order[]
   notifications Notification[]
+  verificationTokens EmailVerificationToken[]
   createdAt    DateTime       @default(now())
   updatedAt    DateTime       @updatedAt
+}
+
+model EmailVerificationToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+  @@index([userId])
 }
 
 model Category {

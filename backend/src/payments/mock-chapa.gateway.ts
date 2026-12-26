@@ -19,8 +19,13 @@ export class MockChapaGateway implements PaymentGateway {
   initializePayment(
     input: InitializePaymentInput,
   ): Promise<InitializePaymentResult> {
+    // Use a real page in the frontend so the sandbox flow is clickable in a
+    // browser. The page calls POST /payments/:reference/verify for the result.
+    const frontendUrl = (
+      process.env.FRONTEND_URL ?? 'http://localhost:5173'
+    ).replace(/\/+$/, '');
     return Promise.resolve({
-      checkoutUrl: `https://mock.chapa.invalid/checkout/${encodeURIComponent(input.merchantReference)}`,
+      checkoutUrl: `${frontendUrl}/mock-checkout/${encodeURIComponent(input.merchantReference)}`,
     });
   }
 

@@ -18,7 +18,10 @@ import * as bcrypt from 'bcrypt';
 import request from 'supertest';
 import { AppModule } from '../app.module';
 import { configureApp } from '../main';
+import { BrevoEmailService } from '../notifications/brevo-email.service';
 import { PrismaService } from '../prisma/prisma.service';
+
+const sentEmails: Array<{ to: string; subject: string; htmlContent: string }> = [];
 
 let app: INestApplication;
 let prisma: PrismaService;
@@ -58,6 +61,12 @@ beforeAll(async () => {
   prisma = app.get(PrismaService);
   startedAt = new Date();
 
+  jest
+    .spyOn(app.get(BrevoEmailService), 'sendEmail')
+    .mockImplementation(async (payload) => {
+      sentEmails.push(payload);
+    });
+
   // Get an existing category for product creation
   const category = await prisma.category.findFirst();
   if (!category) throw new Error('No categories in seed data');
@@ -71,6 +80,8 @@ beforeAll(async () => {
       email: adminEmail,
       fullName: 'E2E Admin',
       role: 'ADMIN',
+      emailVerified: true,
+      emailVerifiedAt: new Date(),
       passwordHash: adminHash,
     },
   });
@@ -93,7 +104,22 @@ beforeAll(async () => {
     })
     .expect(201);
   customerId = custRes.body.user.id;
-  customerToken = custRes.body.accessToken;
+
+  // Verify the customer's email with the token from the Brevo verification email.
+  const verificationEmail = sentEmails.find(
+    (m) => m.to === customerEmail && /verify/i.test(m.subject),
+  );
+  if (!verificationEmail) {
+    throw new Error('Verification email was not sent for the new customer.');
+  }
+  const rawToken = decodeURIComponent(
+    verificationEmail.htmlContent.match(/verify-email\?token=([^"&\s<]+)/)![1],
+  );
+  const verifyRes = await request(app.getHttpServer())
+    .post('/api/v1/auth/verify-email')
+    .send({ token: rawToken })
+    .expect(200);
+  customerToken = verifyRes.body.accessToken;
 }, 60_000);
 
 afterAll(async () => {
@@ -379,6 +405,60 @@ describe('E2E Admin Journey', () => {
       .expect(200);
 
     expect(Array.isArray(res.body)).toBe(true);
+  });
+
+  it('Step 7a: a customer cannot delete users', async () => {
+    await request(app.getHttpServer())
+      .delete(`/api/v1/admin/users/${adminId}`)
+      .set('Authorization', `Bearer ${customerToken}`)
+      .expect(403);
+
+    await request(app.getHttpServer())
+      .delete(`/api/v1/admin/users/${customerId}`)
+      .expect(401);
+
+    const stillThere = await prisma.user.findUnique({ where: { id: customerId } });
+    expect(stillThere).not.toBeNull();
+  });
+
+  it('Step 7b: admin cannot delete their own account', async () => {
+    await request(app.getHttpServer())
+      .delete(`/api/v1/admin/users/${adminId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(403);
+
+    const stillThere = await prisma.user.findUnique({ where: { id: adminId } });
+    expect(stillThere).not.toBeNull();
+  });
+
+  it('Step 7c: admin deletes the customer with orders and payments cleanly', async () => {
+    const res = await request(app.getHttpServer())
+      .delete(`/api/v1/admin/users/${customerId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(200);
+
+    expect(res.body).toEqual({ ok: true, id: customerId });
+
+    expect(
+      await prisma.user.findUnique({ where: { id: customerId } }),
+    ).toBeNull();
+    expect(await prisma.order.count({ where: { userId: customerId } })).toBe(0);
+    expect(await prisma.cart.count({ where: { userId: customerId } })).toBe(0);
+    expect(
+      await prisma.paymentTransaction.count({ where: { orderId } }),
+    ).toBe(0);
+    expect(
+      await prisma.orderStatusHistory.count({ where: { orderId } }),
+    ).toBe(0);
+    orderId = '';
+    customerId = '';
+  });
+
+  it('Step 7d: deleting a missing user returns 404', async () => {
+    await request(app.getHttpServer())
+      .delete('/api/v1/admin/users/00000000-0000-4000-8000-000000000000')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(404);
   });
 
   // ── Step 8: Delete test product ────────────────────────────────────────────

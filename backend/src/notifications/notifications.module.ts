@@ -16,6 +16,11 @@ import { OutboxService } from './outbox.service';
     OutboxProcessor,
   ],
   controllers: [NotificationsController, AdminNotificationsController],
-  exports: [NotificationsService, OutboxService, OutboxProcessor],
+  exports: [
+    NotificationsService,
+    BrevoEmailService,
+    OutboxService,
+    OutboxProcessor,
+  ],
 })
 export class NotificationsModule {}

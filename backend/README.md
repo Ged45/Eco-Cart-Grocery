@@ -49,9 +49,13 @@ npm run prisma:migrate:deploy
 npm run db:seed
 ```
 
-`npm run db:seed` loads `.env`, is safe to rerun in development, and refuses
-to run when `NODE_ENV=production`. The current development seed contains 20
-products in 6 categories. Do not use it as a production data import.
+`npm run db:seed` loads `.env` and is safe to rerun: it inserts missing
+categories and products, keeps existing rows unchanged, and creates the admin
+user only when that email does not exist yet. It skips itself with a log
+message when `NODE_ENV=production`. The backend container also runs this seed
+automatically at startup under Docker Compose. The current development seed
+contains 20 products in 6 categories. Do not use it as a production data
+import.
 
 Start the API in watch mode:
 

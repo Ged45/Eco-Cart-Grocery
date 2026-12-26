@@ -12,7 +12,10 @@ import * as bcrypt from 'bcrypt';
 import request from 'supertest';
 import { AppModule } from '../app.module';
 import { configureApp } from '../main';
+import { BrevoEmailService } from '../notifications/brevo-email.service';
 import { PrismaService } from '../prisma/prisma.service';
+
+const sentEmails: Array<{ to: string; subject: string; htmlContent: string }> = [];
 
 type UserRow = {
   id: string;
@@ -22,6 +25,17 @@ type UserRow = {
   passwordHash: string;
   role: 'CUSTOMER' | 'ADMIN';
   isActive: boolean;
+  emailVerified: boolean;
+  emailVerifiedAt: Date | null;
+  createdAt: Date;
+};
+
+type VerificationTokenRow = {
+  id: string;
+  userId: string;
+  tokenHash: string;
+  expiresAt: Date;
+  usedAt: Date | null;
   createdAt: Date;
 };
 
@@ -32,6 +46,7 @@ function createFakePrisma() {
   const users: UserRow[] = [];
   const notifications: Array<Record<string, unknown>> = [];
   const outbox: Array<Record<string, unknown>> = [];
+  const verificationTokens: VerificationTokenRow[] = [];
 
   const passwordHash = bcrypt.hashSync('AdminPass123', 4);
   users.push({
@@ -42,6 +57,8 @@ function createFakePrisma() {
     passwordHash,
     role: 'ADMIN',
     isActive: true,
+    emailVerified: true,
+    emailVerifiedAt: new Date(),
     createdAt: new Date(),
   });
 
@@ -49,6 +66,7 @@ function createFakePrisma() {
     users,
     notifications,
     outbox,
+    verificationTokens,
     user: {
       findUnique: jest.fn(
         async ({ where }: { where: { id?: string; email?: string } }) =>
@@ -66,14 +84,90 @@ function createFakePrisma() {
             passwordHash: data.passwordHash!,
             role: data.role ?? 'CUSTOMER',
             isActive: true,
+            emailVerified: data.emailVerified ?? false,
+            emailVerifiedAt: data.emailVerifiedAt ?? null,
             createdAt: new Date(),
           };
           users.push(row);
           return row;
         },
       ),
-      update: jest.fn(),
+      update: jest.fn(
+        async ({
+          where,
+          data,
+        }: {
+          where: { id: string };
+          data: Partial<UserRow>;
+        }) => {
+          const row = users.find((u) => u.id === where.id);
+          if (!row) throw new Error('User not found');
+          Object.assign(row, data);
+          return row;
+        },
+      ),
       findMany: jest.fn(async () => users),
+    },
+    emailVerificationToken: {
+      create: jest.fn(
+        async ({ data }: { data: Partial<VerificationTokenRow> }) => {
+          const row: VerificationTokenRow = {
+            id: `token-${verificationTokens.length + 1}`,
+            userId: data.userId!,
+            tokenHash: data.tokenHash!,
+            expiresAt: data.expiresAt!,
+            usedAt: null,
+            createdAt: new Date(),
+          };
+          verificationTokens.push(row);
+          return row;
+        },
+      ),
+      findUnique: jest.fn(
+        async ({
+          where,
+          include,
+        }: {
+          where: { tokenHash: string };
+          include?: { user?: boolean };
+        }) => {
+          const row = verificationTokens.find(
+            (t) => t.tokenHash === where.tokenHash,
+          );
+          if (!row) return null;
+          if (!include?.user) return { ...row };
+          const owner = users.find((u) => u.id === row.userId);
+          // Copy the user so later updates do not mutate the snapshot read here.
+          return { ...row, user: owner ? { ...owner } : null };
+        },
+      ),
+      update: jest.fn(
+        async ({
+          where,
+          data,
+        }: {
+          where: { id: string };
+          data: Partial<VerificationTokenRow>;
+        }) => {
+          const row = verificationTokens.find((t) => t.id === where.id);
+          if (!row) throw new Error('Token not found');
+          Object.assign(row, data);
+          return row;
+        },
+      ),
+      deleteMany: jest.fn(
+        async ({ where }: { where: { userId: string; usedAt: null } }) => {
+          let count = 0;
+          for (let i = verificationTokens.length - 1; i >= 0; i -= 1) {
+            const t = verificationTokens[i];
+            if (t.userId === where.userId && t.usedAt === null) {
+              verificationTokens.splice(i, 1);
+              count += 1;
+            }
+          }
+          return { count };
+        },
+      ),
     },
     outboxEvent: {
       create: jest.fn(async ({ data }: { data: Record<string, unknown> }) => {
@@ -130,6 +224,7 @@ describe('Component flow integration (Auth → Notifications → Reports)', () =
   let fakePrisma: ReturnType<typeof createFakePrisma>;
   let customerToken: string;
   let adminToken: string;
+  let verificationToken = '';
 
   beforeAll(async () => {
     process.env.JWT_SECRET = 'integration-test-secret';
@@ -146,13 +241,20 @@ describe('Component flow integration (Auth → Notifications → Reports)', () =
     app = moduleRef.createNestApplication();
     configureApp(app);
     await app.init();
+
+    jest
+      .spyOn(app.get(BrevoEmailService), 'sendEmail')
+      .mockImplementation(async (payload) => {
+        sentEmails.push(payload);
+      });
   });
 
   afterAll(async () => {
     await app.close();
   });
 
-  it('registers a customer and rejects duplicate email', async () => {
+  it('registers an unverified customer, sends a Brevo email, and rejects duplicate email', async () => {
+    sentEmails.length = 0;
     const res = await request(app.getHttpServer())
       .post('/api/v1/auth/register')
       .send({
@@ -165,10 +267,25 @@ describe('Component flow integration (Auth → Notifications → Reports)', () =
 
     expect(res.body.user.email).toBe('flow@example.com');
     expect(res.body.user.role).toBe('CUSTOMER');
-    expect(res.body.accessToken).toEqual(expect.any(String));
-    expect(res.body.refreshToken).toEqual(expect.any(String));
-    customerToken = res.body.accessToken;
-    expect(fakePrisma.outbox[0]).toMatchObject({ type: 'user.registered' });
+    expect(res.body.user.emailVerified).toBe(false);
+    expect(res.body.requiresEmailVerification).toBe(true);
+    expect(res.body.accessToken).toBeUndefined();
+    expect(fakePrisma.outbox).toHaveLength(0);
+
+    const verificationEmail = sentEmails.find(
+      (m) => m.to === 'flow@example.com' && /verify/i.test(m.subject),
+    );
+    expect(verificationEmail).toBeDefined();
+    const rawToken = decodeURIComponent(
+      verificationEmail!.htmlContent.match(
+        /verify-email\?token=([^"&\s<]+)/,
+      )![1],
+    );
+    // Only the hash is stored.
+    expect(
+      fakePrisma.verificationTokens.some((t) => t.tokenHash === rawToken),
+    ).toBe(false);
+    verificationToken = rawToken;
 
     await request(app.getHttpServer())
       .post('/api/v1/auth/register')
@@ -178,6 +295,33 @@ describe('Component flow integration (Auth → Notifications → Reports)', () =
         fullName: 'Duplicate',
       })
       .expect(409);
+  });
+
+  it('blocks login until the emailed token is verified, then returns a session', async () => {
+    await request(app.getHttpServer())
+      .post('/api/v1/auth/login')
+      .send({ email: 'flow@example.com', password: 'StrongPass123' })
+      .expect(403);
+
+    await request(app.getHttpServer())
+      .post('/api/v1/auth/verify-email')
+      .send({ token: 'wrong-token' })
+      .expect(400);
+
+    const verified = await request(app.getHttpServer())
+      .post('/api/v1/auth/verify-email')
+      .send({ token: verificationToken })
+      .expect(200);
+    expect(verified.body.user.emailVerified).toBe(true);
+    expect(verified.body.accessToken).toEqual(expect.any(String));
+    expect(verified.body.refreshToken).toEqual(expect.any(String));
+    customerToken = verified.body.accessToken;
+    expect(fakePrisma.outbox[0]).toMatchObject({ type: 'user.registered' });
+
+    await request(app.getHttpServer())
+      .post('/api/v1/auth/verify-email')
+      .send({ token: verificationToken })
+      .expect(400);
   });
 
   it('logs in, rejects wrong credentials, and protects profile routes', async () => {
@@ -191,6 +335,7 @@ describe('Component flow integration (Auth → Notifications → Reports)', () =
       .send({ email: 'flow@example.com', password: 'StrongPass123' })
       .expect(200);
     expect(login.body.accessToken).toEqual(expect.any(String));
+    expect(login.body.user.emailVerified).toBe(true);
 
     await request(app.getHttpServer()).get('/api/v1/auth/me').expect(401);
 

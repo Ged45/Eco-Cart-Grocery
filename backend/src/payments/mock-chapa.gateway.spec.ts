@@ -57,6 +57,21 @@ describe('MockChapaGateway', () => {
     ).resolves.toMatchObject({ status: 'PENDING' });
   });
 
+  it('points the hosted checkout URL to the frontend sandbox page', async () => {
+    const previous = process.env.FRONTEND_URL;
+    process.env.FRONTEND_URL = 'http://localhost:5173/';
+    try {
+      const gateway = new MockChapaGateway();
+      await expect(gateway.initializePayment(paymentInput)).resolves.toEqual({
+        checkoutUrl:
+          'http://localhost:5173/mock-checkout/EC123456789012345678',
+      });
+    } finally {
+      if (previous === undefined) delete process.env.FRONTEND_URL;
+      else process.env.FRONTEND_URL = previous;
+    }
+  });
+
   it('does not simulate webhooks without the live signed Chapa adapter', async () => {
     const gateway = new MockChapaGateway();
     await expect(

@@ -13,7 +13,10 @@ import { INestApplication } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import request from 'supertest';
 import { AppModule } from '../app.module';
+import { BrevoEmailService } from '../notifications/brevo-email.service';
 import { PrismaService } from '../prisma/prisma.service';
+
+const sentEmails: Array<{ to: string; subject: string; htmlContent: string }> = [];
 
 // ── Bootstrap ────────────────────────────────────────────────────────────────
 
@@ -23,6 +26,7 @@ let prisma: PrismaService;
 // Throwaway ids created during setup — all wiped in afterAll.
 let customerId: string;
 let adminId: string;
+const registeredIds: string[] = [];
 let orderId: string;
 let startedAt: Date;
 
@@ -52,6 +56,12 @@ beforeAll(async () => {
 
   prisma = app.get(PrismaService);
   startedAt = new Date();
+
+  jest
+    .spyOn(app.get(BrevoEmailService), 'sendEmail')
+    .mockImplementation(async (payload) => {
+      sentEmails.push(payload);
+    });
 
   const banana = await prisma.product.findUniqueOrThrow({
     where: { legacyId: '1' },
@@ -86,11 +96,12 @@ beforeAll(async () => {
 
 afterAll(async () => {
   // Remove all orders, then users, then outbox events created during this run.
+  const userIds = [customerId, adminId, ...registeredIds];
   await prisma.order
-    .deleteMany({ where: { userId: { in: [customerId, adminId] } } })
+    .deleteMany({ where: { userId: { in: userIds } } })
     .catch(() => null);
   await prisma.user
-    .deleteMany({ where: { id: { in: [customerId, adminId] } } })
+    .deleteMany({ where: { id: { in: userIds } } })
     .catch(() => null);
   await prisma.outboxEvent
     .deleteMany({ where: { createdAt: { gte: startedAt } } })
@@ -99,36 +110,99 @@ afterAll(async () => {
   await app.close();
 }, 60_000);
 
-// ── auth/sync ─────────────────────────────────────────────────────────────────
+// ── auth/register ──────────────────────────────────────────────────────────────
 
-describe('POST /auth/sync', () => {
-  it('creates a user row and returns ok:true', async () => {
-    const id = customerId;
+describe('POST /auth/register', () => {
+  const email = `int-register-${Date.now()}@example.invalid`;
+  let verificationToken = '';
+
+  it('creates an unverified customer account, sends a Brevo verification email, and withholds the session', async () => {
+    sentEmails.length = 0;
     const res = await request(app.getHttpServer())
-      .post('/api/v1/auth/sync')
-      .send({ id, email: 'sync-test@example.invalid', fullName: 'Sync Test' })
+      .post('/api/v1/auth/register')
+      .send({ email, password: 'StrongPass123', fullName: 'Register Test' })
       .expect(201);
 
-    expect(res.body.ok).toBe(true);
-    expect(res.body.user.id).toBe(id);
+    registeredIds.push(res.body.user.id);
+    expect(res.body.user.email).toBe(email);
+    expect(res.body.user.role).toBe('CUSTOMER');
+    expect(res.body.user.emailVerified).toBe(false);
+    expect(res.body.requiresEmailVerification).toBe(true);
+    expect(res.body.verificationEmailSent).toBe(true);
+    expect(res.body.accessToken).toBeUndefined();
+    expect(res.body.refreshToken).toBeUndefined();
+
+    const verificationEmail = sentEmails.find(
+      (m) => m.to === email && /verify/i.test(m.subject),
+    );
+    expect(verificationEmail).toBeDefined();
+    const match = verificationEmail!.htmlContent.match(
+      /verify-email\?token=([^"&\s<]+)/,
+    );
+    expect(match).not.toBeNull();
+    verificationToken = decodeURIComponent(match![1]);
+    expect(verificationToken.length).toBeGreaterThan(20);
   });
 
-  it('is safe to replay (upsert behaviour)', async () => {
-    const res = await request(app.getHttpServer())
-      .post('/api/v1/auth/sync')
-      .send({ id: customerId, email: 'sync-test@example.invalid', fullName: 'Updated Name' })
-      .expect(201);
-
-    expect(res.body.ok).toBe(true);
+  it('rejects login before the email is verified', async () => {
+    await request(app.getHttpServer())
+      .post('/api/v1/auth/login')
+      .send({ email, password: 'StrongPass123' })
+      .expect(403);
   });
 
-  it('returns ok:false when id or email is missing', async () => {
-    const res = await request(app.getHttpServer())
-      .post('/api/v1/auth/sync')
-      .send({ fullName: 'No ID' })
-      .expect(201);
+  it('rejects an invalid verification token', async () => {
+    await request(app.getHttpServer())
+      .post('/api/v1/auth/verify-email')
+      .send({ token: 'not-a-real-token' })
+      .expect(400);
+  });
 
-    expect(res.body.ok).toBe(false);
+  it('verifies the email, returns a session, and unlocks login', async () => {
+    const res = await request(app.getHttpServer())
+      .post('/api/v1/auth/verify-email')
+      .send({ token: verificationToken })
+      .expect(200);
+
+    expect(res.body.user.emailVerified).toBe(true);
+    expect(res.body.accessToken).toBeTruthy();
+    expect(res.body.refreshToken).toBeTruthy();
+
+    await request(app.getHttpServer())
+      .post('/api/v1/auth/verify-email')
+      .send({ token: verificationToken })
+      .expect(400);
+
+    const login = await request(app.getHttpServer())
+      .post('/api/v1/auth/login')
+      .send({ email, password: 'StrongPass123' })
+      .expect(200);
+    expect(login.body.user.emailVerified).toBe(true);
+    expect(login.body.accessToken).toBeTruthy();
+  });
+
+  it('resends verification only for unverified accounts', async () => {
+    sentEmails.length = 0;
+    const res = await request(app.getHttpServer())
+      .post('/api/v1/auth/resend-verification')
+      .send({ email })
+      .expect(200);
+    expect(res.body.ok).toBe(true);
+    expect(sentEmails).toHaveLength(0);
+  });
+
+  it('rejects a duplicate email', async () => {
+    await request(app.getHttpServer())
+      .post('/api/v1/auth/register')
+      .send({ email, password: 'StrongPass123', fullName: 'Register Test' })
+      .expect(409);
+  });
+
+  it('no longer exposes the removed /auth/sync endpoint', async () => {
+    await request(app.getHttpServer())
+      .post('/api/v1/auth/sync')
+      .send({ id: customerId, email: 'sync-test@example.invalid', fullName: 'Sync Test' })
+      .expect(404);
   });
 });
 

@@ -46,6 +46,19 @@ export class LoginDto {
   password: string;
 }
 
+export class VerifyEmailDto {
+  @ApiProperty({ description: 'Token from the verification email link' })
+  @IsString()
+  @IsNotEmpty()
+  token: string;
+}
+
+export class ResendVerificationDto {
+  @ApiProperty({ example: 'amina@example.com' })
+  @IsEmail()
+  email: string;
+}
+
 export class RefreshTokenDto {
   @ApiProperty()
   @IsString()
@@ -84,20 +97,6 @@ export class UpdateProfileDto {
   @MinLength(8)
   @MaxLength(128)
   newPassword?: string;
-}
-
-export class SyncUserDto {
-  @IsOptional()
-  @IsString()
-  id?: string;
-
-  @IsOptional()
-  @IsEmail()
-  email?: string;
-
-  @IsOptional()
-  @IsString()
-  fullName?: string;
 }
 
 export class AdminUpdateUserDto {

@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
@@ -18,8 +19,9 @@ import {
   LoginDto,
   RefreshTokenDto,
   RegisterDto,
-  SyncUserDto,
+  ResendVerificationDto,
   UpdateProfileDto,
+  VerifyEmailDto,
 } from './auth.dto';
 import { CurrentUser } from './current-user.decorator';
 import { JwtAuthGuard } from './jwt-auth.guard';
@@ -30,14 +32,30 @@ export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
   @Post('register')
-  @ApiOperation({ summary: 'Register a customer account and start a session' })
+  @ApiOperation({
+    summary: 'Register a customer account and send a Brevo verification email',
+  })
   register(@Body() dto: RegisterDto) {
     return this.authService.register(dto);
   }
 
+  @Post('verify-email')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Verify an email address with the emailed token and start a session' })
+  verifyEmail(@Body() dto: VerifyEmailDto) {
+    return this.authService.verifyEmail(dto.token);
+  }
+
+  @Post('resend-verification')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Send a new verification email' })
+  resendVerification(@Body() dto: ResendVerificationDto) {
+    return this.authService.resendVerification(dto.email);
+  }
+
   @Post('login')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Log in and receive access and refresh tokens' })
+  @ApiOperation({ summary: 'Log in and receive access and refresh tokens (verified accounts only)' })
   login(@Body() dto: LoginDto) {
     return this.authService.login(dto);
   }
@@ -54,12 +72,6 @@ export class AuthController {
   @ApiOperation({ summary: 'Log out (client discards its tokens)' })
   logout() {
     return this.authService.logout();
-  }
-
-  @Post('sync')
-  @ApiOperation({ summary: 'Compatibility user sync for the demo client' })
-  sync(@Body() dto: SyncUserDto) {
-    return this.authService.syncUser(dto);
   }
 
   @Get('me')
@@ -100,5 +112,14 @@ export class AdminUsersController {
     @Body() dto: AdminUpdateUserDto,
   ) {
     return this.authService.adminUpdateUser(adminId, userId, dto);
+  }
+
+  @Delete(':id')
+  @ApiOperation({ summary: 'Delete a user and their orders (Admin)' })
+  delete(
+    @CurrentUser() adminId: string,
+    @Param('id', ParseUUIDPipe) userId: string,
+  ) {
+    return this.authService.adminDeleteUser(adminId, userId);
   }
 }

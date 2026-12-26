@@ -23,11 +23,12 @@ COPY --from=build /app/package.json /app/package-lock.json ./
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/prisma ./prisma
+COPY --from=build /app/tsconfig.json ./tsconfig.json
 
 EXPOSE 3000
 
 HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=5 \
   CMD wget -qO- http://127.0.0.1:3000/api/v1/health || exit 1
 
-# Apply versioned migrations before starting the API.
-CMD ["sh", "-c", "npx prisma migrate deploy && node dist/src/main.js"]
+# Apply migrations, run the idempotent development seed, then start the API.
+CMD ["sh", "-c", "npx prisma migrate deploy && npm run prisma:seed && node dist/src/main.js"]

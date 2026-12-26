@@ -17,7 +17,10 @@ import * as bcrypt from 'bcrypt';
 import request from 'supertest';
 import { AppModule } from '../app.module';
 import { configureApp } from '../main';
+import { BrevoEmailService } from '../notifications/brevo-email.service';
 import { PrismaService } from '../prisma/prisma.service';
+
+const sentEmails: Array<{ to: string; subject: string; htmlContent: string }> = [];
 
 let app: INestApplication;
 let prisma: PrismaService;
@@ -30,6 +33,7 @@ let productLegacyId = '1'; // Organic Bananas
 let productId: string;
 let orderId: string;
 let paymentRef: string;
+let verificationLink = '';
 let startedAt: Date;
 
 const CHECKOUT_SHIPPING = {
@@ -58,6 +62,12 @@ beforeAll(async () => {
   prisma = app.get(PrismaService);
   startedAt = new Date();
 
+  jest
+    .spyOn(app.get(BrevoEmailService), 'sendEmail')
+    .mockImplementation(async (payload) => {
+      sentEmails.push(payload);
+    });
+
   const product = await prisma.product.findUniqueOrThrow({
     where: { legacyId: productLegacyId },
   });
@@ -71,6 +81,8 @@ beforeAll(async () => {
       email: adminEmail,
       fullName: 'E2E Admin',
       role: 'ADMIN',
+      emailVerified: true,
+      emailVerifiedAt: new Date(),
       passwordHash: hash,
     },
   });
@@ -108,8 +120,9 @@ afterAll(async () => {
 }, 60_000);
 
 describe('E2E Customer Journey', () => {
-  it('Step 1: registers a new customer account', async () => {
+  it('Step 1: registers a new customer account and sends a Brevo verification email', async () => {
     const email = `e2e-customer-${Date.now()}@example.invalid`;
+    sentEmails.length = 0;
     const res = await request(app.getHttpServer())
       .post('/api/v1/auth/register')
       .send({
@@ -122,14 +135,34 @@ describe('E2E Customer Journey', () => {
 
     expect(res.body.user.email).toBe(email);
     expect(res.body.user.role).toBe('CUSTOMER');
-    expect(res.body.accessToken).toEqual(expect.any(String));
-    expect(res.body.refreshToken).toEqual(expect.any(String));
+    expect(res.body.user.emailVerified).toBe(false);
+    expect(res.body.requiresEmailVerification).toBe(true);
+    expect(res.body.accessToken).toBeUndefined();
 
-    customerToken = res.body.accessToken;
     customerId = res.body.user.id;
+
+    const verificationEmail = sentEmails.find(
+      (m) => m.to === email && /verify/i.test(m.subject),
+    );
+    expect(verificationEmail).toBeDefined();
+    verificationLink = verificationEmail!.htmlContent.match(
+      /verify-email\?token=([^"&\s<]+)/,
+    )![1];
   });
 
-  it('Step 2: logs in with registered credentials', async () => {
+  it('Step 1b: verifies the email with the Brevo link token and starts the session', async () => {
+    const res = await request(app.getHttpServer())
+      .post('/api/v1/auth/verify-email')
+      .send({ token: decodeURIComponent(verificationLink) })
+      .expect(200);
+
+    expect(res.body.user.emailVerified).toBe(true);
+    expect(res.body.accessToken).toEqual(expect.any(String));
+    expect(res.body.refreshToken).toEqual(expect.any(String));
+    customerToken = res.body.accessToken;
+  });
+
+  it('Step 2: logs in with verified credentials', async () => {
     const user = await prisma.user.findUnique({ where: { id: customerId } });
     const loginRes = await request(app.getHttpServer())
       .post('/api/v1/auth/login')
@@ -137,6 +170,7 @@ describe('E2E Customer Journey', () => {
       .expect(200);
 
     expect(loginRes.body.accessToken).toEqual(expect.any(String));
+    expect(loginRes.body.user.emailVerified).toBe(true);
     customerToken = loginRes.body.accessToken;
   });
 
