@@ -22,7 +22,7 @@ describe('cart pricing', () => {
 
   it('returns zero amounts for an empty cart', () => {
     expect(createCartQuote([])).toEqual({
-      currency: 'USD',
+      currency: 'ETB',
       lines: [],
       subtotalCents: 0,
       shippingCents: 0,

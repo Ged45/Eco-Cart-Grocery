@@ -83,6 +83,7 @@ export class CheckoutService {
       shippingAddress,
       customer: payment.customer,
       provider: this.paymentGateway.provider,
+      currency: payment.currency,
     });
     this.assertSameRequest(record, requestHash);
     return this.initializeOrReturn(record, payment);
@@ -119,7 +120,7 @@ export class CheckoutService {
       merchantReference: record.payment.providerRef,
       idempotencyKey: record.payment.attemptKey,
       amountCents: record.payment.amountCents,
-      currency: 'USD',
+      currency: record.payment.currency,
       customer: payment.customer,
     };
     const initialized = await this.paymentGateway.initializePayment(input);

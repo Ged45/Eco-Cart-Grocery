@@ -73,7 +73,7 @@ describe('CartService', () => {
     const service = new CartService(prisma);
 
     await expect(service.getQuote(userId)).resolves.toMatchObject({
-      currency: 'USD',
+      currency: 'ETB',
       lines: [
         {
           itemId,

@@ -88,7 +88,7 @@ export class LiveChapaGateway implements PaymentGateway {
             email: input.customer.email,
             first_name: input.customer.firstName,
             last_name: input.customer.lastName,
-            phone_number: input.customer.phoneNumber,
+            phone_number: normalizeChapaPhoneNumber(input.customer.phoneNumber),
           },
           callback_url: this.callbackUrl,
           return_url: this.returnUrl,
@@ -289,6 +289,17 @@ export class LiveChapaGateway implements PaymentGateway {
       currency: input.currency,
     };
   }
+}
+
+export function normalizeChapaPhoneNumber(phone: string): string {
+  const digits = phone.replace(/\D/g, '');
+  if (digits.startsWith('251') && digits.length === 12) {
+    return `0${digits.slice(3)}`;
+  }
+  if (digits.length === 9 && (digits.startsWith('9') || digits.startsWith('7'))) {
+    return `0${digits}`;
+  }
+  return digits;
 }
 
 function requiredConfig(config: ConfigService, key: string): string {

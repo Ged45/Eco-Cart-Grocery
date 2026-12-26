@@ -1,6 +1,7 @@
 import { Type } from 'class-transformer';
 import {
   Equals,
+  IsIn,
   IsDefined,
   IsEmail,
   IsNotEmpty,
@@ -86,8 +87,8 @@ export class CheckoutPaymentDto {
   @Equals('chapa')
   provider!: 'chapa';
 
-  @Equals('USD')
-  currency!: 'USD';
+  @IsIn(['USD', 'ETB'])
+  currency!: 'USD' | 'ETB';
 
   @IsDefined()
   @ValidateNested()

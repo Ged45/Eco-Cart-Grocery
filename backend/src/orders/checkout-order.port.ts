@@ -22,6 +22,7 @@ export interface CreatePendingCheckoutInput {
   shippingAddress: ShippingSnapshot;
   customer: PaymentCustomer;
   provider: string;
+  currency: string;
 }
 
 export interface CheckoutOrderRecord {

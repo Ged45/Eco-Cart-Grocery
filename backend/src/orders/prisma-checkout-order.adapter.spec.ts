@@ -398,6 +398,7 @@ describe('PrismaCheckoutOrderAdapter payment lifecycle', () => {
         phoneNumber: '+251911123456',
       },
       provider: 'mock',
+      currency: 'USD',
     };
 
     it('creates server-priced snapshots and a pending attempt in one serializable transaction', async () => {

@@ -72,6 +72,7 @@ function Checkout() {
   const [orderPlaced, setOrderPlaced] = useState(false);
   const submitInProgress = useRef(false);
   const verifyInProgress = useRef(false);
+  const redirectedOrderRef = useRef(null);
   const idempotencyRequest = useRef(null);
 
   useEffect(() => {
@@ -97,6 +98,28 @@ function Checkout() {
     const timer = setTimeout(() => navigate("/account?tab=orders"), 1500);
     return () => clearTimeout(timer);
   }, [orderPlaced, navigate]);
+
+  // Redirect to the hosted payment page once the backend returns a valid URL.
+  useEffect(() => {
+    if (!checkoutOrder || redirectedOrderRef.current === checkoutOrder.id) return;
+    const rawUrl = checkoutOrder?.payment?.checkoutUrl;
+    let validUrl = null;
+    try {
+      const parsed = new URL(rawUrl);
+      if (
+        ["http:", "https:"].includes(parsed.protocol) &&
+        !parsed.hostname.endsWith(".invalid")
+      ) {
+        validUrl = parsed.href;
+      }
+    } catch {
+      validUrl = null;
+    }
+    if (validUrl) {
+      redirectedOrderRef.current = checkoutOrder.id;
+      window.location.assign(validUrl);
+    }
+  }, [checkoutOrder]);
 
   const handleShippingChange = (event) => {
     const { name, value } = event.target;
@@ -141,7 +164,7 @@ function Checkout() {
           shippingAddress: trimmedShipping,
           payment: {
             provider: "chapa",
-            currency: "USD",
+            currency: "ETB",
             customer: {
               email: trimmedShipping.email,
               firstName: nameParts[0],

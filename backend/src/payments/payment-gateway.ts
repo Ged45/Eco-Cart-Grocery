@@ -15,7 +15,7 @@ export interface InitializePaymentInput {
   merchantReference: string;
   idempotencyKey: string;
   amountCents: number;
-  currency: 'USD';
+  currency: string;
   customer: PaymentCustomer;
 }
 

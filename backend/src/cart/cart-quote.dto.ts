@@ -9,7 +9,7 @@ export interface CartQuoteLineDto {
 }
 
 export interface CartQuoteDto {
-  currency: 'USD';
+  currency: string;
   lines: CartQuoteLineDto[];
   subtotalCents: number;
   shippingCents: number;

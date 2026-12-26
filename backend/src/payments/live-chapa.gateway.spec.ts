@@ -74,7 +74,7 @@ describe('LiveChapaGateway', () => {
         email: 'customer@example.com',
         first_name: 'First',
         last_name: 'Customer',
-        phone_number: '+251911123456',
+        phone_number: '0911123456',
       },
     });
   });

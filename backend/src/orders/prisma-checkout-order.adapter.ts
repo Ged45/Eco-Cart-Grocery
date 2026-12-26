@@ -210,6 +210,7 @@ export class PrismaCheckoutOrderAdapter implements CheckoutOrderPort {
               data: {
                 userId: input.userId,
                 status: OrderStatus.PENDING_PAYMENT,
+                currency: input.currency,
                 subtotalCents,
                 shippingCents: totals.shippingCents,
                 taxCents: totals.taxCents,
@@ -245,7 +246,7 @@ export class PrismaCheckoutOrderAdapter implements CheckoutOrderPort {
                 provider: input.provider,
                 providerRef: merchantReference,
                 amountCents: totals.totalCents,
-                currency: 'USD',
+                currency: input.currency,
               },
             });
 
@@ -258,7 +259,7 @@ export class PrismaCheckoutOrderAdapter implements CheckoutOrderPort {
                   userId: input.userId,
                   provider: input.provider,
                   amountCents: totals.totalCents,
-                  currency: 'USD',
+                  currency: input.currency,
                 },
               },
             });

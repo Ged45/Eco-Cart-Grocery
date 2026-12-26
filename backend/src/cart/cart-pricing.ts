@@ -31,7 +31,7 @@ export function createCartQuote(lines: CartQuoteLineDto[]): CartQuoteDto {
   );
 
   return {
-    currency: 'USD',
+    currency: 'ETB',
     lines: quoteLines,
     subtotalCents,
     ...calculateCartTotals(subtotalCents),
