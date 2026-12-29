@@ -154,6 +154,87 @@ describe('LiveChapaGateway', () => {
     });
   });
 
+  it('accepts a paid amount that includes the Chapa service fee', async () => {
+    jest.spyOn(global, 'fetch').mockResolvedValue(
+      response({
+        status: 'success',
+        data: {
+          status: 'SUCCESS',
+          merchant_reference: 'EC123456789012345678',
+          amount: 1166,
+          service_fee: 28,
+          currency: 'ETB',
+        },
+      }),
+    );
+    const gateway = new LiveChapaGateway(createConfig());
+
+    await expect(
+      gateway.verifyPayment({
+        orderId: 'order-id',
+        merchantReference: 'EC123456789012345678',
+        amountCents: 1138,
+        currency: 'ETB',
+      }),
+    ).resolves.toEqual({
+      status: 'SUCCEEDED',
+      merchantReference: 'EC123456789012345678',
+      amountCents: 1138,
+      currency: 'ETB',
+    });
+  });
+
+  it('rejects a paid amount whose difference is not the reported service fee', async () => {
+    jest.spyOn(global, 'fetch').mockResolvedValue(
+      response({
+        status: 'success',
+        data: {
+          status: 'SUCCESS',
+          merchant_reference: 'EC123456789012345678',
+          amount: 1166,
+          service_fee: 100,
+          currency: 'ETB',
+        },
+      }),
+    );
+    const gateway = new LiveChapaGateway(createConfig());
+
+    await expect(
+      gateway.verifyPayment({
+        orderId: 'order-id',
+        merchantReference: 'EC123456789012345678',
+        amountCents: 1138,
+        currency: 'ETB',
+      }),
+    ).rejects.toThrow(
+      'Chapa payment state did not match the stored attempt (amount).',
+    );
+  });
+
+  it('accepts a decimal amount in major units and a case-insensitive reference', async () => {
+    jest.spyOn(global, 'fetch').mockResolvedValue(
+      response({
+        status: 'success',
+        data: {
+          status: 'SUCCESS',
+          merchant_reference: 'ec123456789012345678',
+          amount: '59.99',
+          currency: 'etb',
+        },
+      }),
+    );
+    const gateway = new LiveChapaGateway(createConfig());
+
+    await expect(
+      gateway.verifyPayment({
+        orderId: 'order-id',
+        merchantReference: 'EC123456789012345678',
+        amountCents: 5999,
+        currency: 'ETB',
+      }),
+    ).resolves.toMatchObject({ status: 'SUCCEEDED', amountCents: 5999 });
+  });
+
   it('maps lower-case Chapa failure statuses to FAILED', async () => {
     jest.spyOn(global, 'fetch').mockResolvedValue(
       response({
@@ -202,7 +283,9 @@ describe('LiveChapaGateway', () => {
         amountCents: 5999,
         currency: 'USD',
       }),
-    ).rejects.toThrow('Chapa payment state did not match the stored attempt.');
+    ).rejects.toThrow(
+      'Chapa payment state did not match the stored attempt (merchant_reference, amount, currency).',
+    );
 
     expect(warn).toHaveBeenCalledTimes(1);
     const logged = String(warn.mock.calls[0][0]);

@@ -29,6 +29,8 @@ interface ChapaVerifyResponse {
     /** Some older Chapa examples use this misspelled key. */
     merchant_referece?: unknown;
     amount?: unknown;
+    /** Chapa fee that can be added to the amount the customer pays. */
+    service_fee?: unknown;
     currency?: unknown;
     status?: unknown;
   };
@@ -261,15 +263,28 @@ export class LiveChapaGateway implements PaymentGateway {
       readReference(payment.merchant_reference) ??
       readReference(payment.merchant_referece);
     const chapaAmount = readAmountCents(payment.amount);
+    const chapaServiceFee = readAmountCents(payment.service_fee);
     const chapaCurrency = readCurrency(payment.currency);
     const chapaStatus = readStatus(payment.status);
     const expectedCurrency = readCurrency(input.currency);
 
     const mismatches: string[] = [];
-    if (chapaReference !== input.merchantReference.trim()) {
+    if (
+      chapaReference === null ||
+      chapaReference.toUpperCase() !==
+        input.merchantReference.trim().toUpperCase()
+    ) {
       mismatches.push('merchant_reference');
     }
-    if (chapaAmount === null || chapaAmount !== input.amountCents) {
+    // Chapa can add its service fee to the amount the customer pays, so the
+    // verified amount is the order total plus the reported service fee.
+    const amountMatches =
+      chapaAmount !== null &&
+      (chapaAmount === input.amountCents ||
+        (chapaServiceFee !== null &&
+          chapaServiceFee > 0 &&
+          chapaAmount - chapaServiceFee === input.amountCents));
+    if (!amountMatches) {
       mismatches.push('amount');
     }
     if (chapaCurrency === null || chapaCurrency !== expectedCurrency) {
@@ -287,11 +302,12 @@ export class LiveChapaGateway implements PaymentGateway {
           `chapa={merchant_reference:${describeValue(payment.merchant_reference)}, ` +
           `merchant_referece:${describeValue(payment.merchant_referece)}, ` +
           `amount:${describeValue(payment.amount)}, ` +
+          `service_fee:${describeValue(payment.service_fee)}, ` +
           `currency:${describeValue(payment.currency)}, ` +
           `status:${describeValue(payment.status)}}`,
       );
       throw new BadGatewayException(
-        'Chapa payment state did not match the stored attempt.',
+        `Chapa payment state did not match the stored attempt (${mismatches.join(', ')}).`,
       );
     }
 
@@ -356,16 +372,33 @@ function readReference(value: unknown): string | null {
 }
 
 function readAmountCents(value: unknown): number | null {
+  // v2 returns integer cents. Older responses returned the amount in major
+  // units as a decimal number or string (for example 59.99 for 5999 cents).
+  // An integer value is always cents; a decimal value is converted to cents.
   if (typeof value === 'number') {
-    return Number.isSafeInteger(value) ? value : null;
+    if (!Number.isFinite(value) || value < 0) {
+      return null;
+    }
+    if (Number.isSafeInteger(value)) {
+      return value;
+    }
+    const cents = Math.round(value * 100);
+    if (Math.abs(value * 100 - cents) > 1e-6 || !Number.isSafeInteger(cents)) {
+      return null;
+    }
+    return cents;
   }
   if (typeof value === 'string') {
     const trimmed = value.trim();
-    if (!/^\d+$/.test(trimmed)) {
-      return null;
+    if (/^\d+$/.test(trimmed)) {
+      const parsed = Number(trimmed);
+      return Number.isSafeInteger(parsed) ? parsed : null;
     }
-    const parsed = Number(trimmed);
-    return Number.isSafeInteger(parsed) ? parsed : null;
+    if (/^\d+\.\d{1,2}$/.test(trimmed)) {
+      const cents = Math.round(Number(trimmed) * 100);
+      return Number.isSafeInteger(cents) ? cents : null;
+    }
+    return null;
   }
   return null;
 }
