@@ -64,6 +64,43 @@ describe('NotificationsService', () => {
     );
   });
 
+  it('tells the customer to click "Finish pending payment" for checkout.payment_pending', async () => {
+    await service.handleOrderEvent('checkout.payment_pending', basePayload);
+
+    expect(prismaService.notification.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        create: expect.objectContaining({
+          message: expect.stringContaining('Finish pending payment'),
+        }),
+      }),
+    );
+    expect(emailService.sendEmail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        subject: expect.stringContaining('Complete payment'),
+        htmlContent: expect.stringContaining('Finish pending payment'),
+      }),
+    );
+  });
+
+  it('links the checkout page from FRONTEND_URL in the pending-payment email', async () => {
+    const previous = process.env.FRONTEND_URL;
+    process.env.FRONTEND_URL = 'https://shop.example.test/';
+    try {
+      await service.handleOrderEvent('checkout.payment_pending', basePayload);
+
+      expect(emailService.sendEmail).toHaveBeenCalledWith(
+        expect.objectContaining({
+          htmlContent: expect.stringContaining(
+            'href="https://shop.example.test/checkout"',
+          ),
+        }),
+      );
+    } finally {
+      if (previous === undefined) delete process.env.FRONTEND_URL;
+      else process.env.FRONTEND_URL = previous;
+    }
+  });
+
   it('sends a cancellation email for order.cancelled', async () => {
     await service.handleOrderEvent('order.cancelled', {
       ...basePayload,

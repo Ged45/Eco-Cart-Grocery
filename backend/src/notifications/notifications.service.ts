@@ -318,7 +318,8 @@ export class NotificationsService {
   }
 
   private async notifyPaymentPending(p: OrderEventPayload): Promise<void> {
-    const message = `Payment for order #${this.shortId(p.orderId)} is pending — ${this.formatCents(p.totalCents, p.currency)}`;
+    const message = `Payment for order #${this.shortId(p.orderId)} is pending — ${this.formatCents(p.totalCents, p.currency)}. Open the Checkout page and click "Finish pending payment".`;
+    const checkoutUrl = `${(process.env.FRONTEND_URL ?? 'http://localhost:5173').replace(/\/+$/, '')}/checkout`;
     await this.saveNotification(p.userId, `${p.orderId}-PAYMENT_PENDING`, message);
     await this.trySendEmail({
       to: p.userEmail,
@@ -328,6 +329,10 @@ export class NotificationsService {
         <p>Hi <strong>${this.escapeHtml(p.userFullName)}</strong>,</p>
         <p>Your order <strong>#${this.shortId(p.orderId)}</strong> is waiting for payment of
         <strong>${this.formatCents(p.totalCents, p.currency)}</strong>.</p>
+        <p>To complete payment, open the <strong>Checkout</strong> page and click
+        <strong>"Finish pending payment"</strong>.</p>
+        <p><a href="${this.escapeHtml(checkoutUrl)}" style="display:inline-block;background:#16a34a;color:#fff;padding:10px 18px;border-radius:6px;text-decoration:none">Go to Checkout</a></p>
+        <p style="color:#6b7280;font-size:13px">Or copy this link: ${this.escapeHtml(checkoutUrl)}</p>
         <p style="color:#6b7280;font-size:13px">This is a sandbox payment. No real money is charged.</p>`),
     });
   }
