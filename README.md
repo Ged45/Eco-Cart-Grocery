@@ -8,6 +8,9 @@ NestJS API foundation.
 - Backend: NestJS, TypeScript, Prisma ORM 6
 - Development database: PostgreSQL on Neon; local PostgreSQL is also available
   through Docker Compose
+- check site: https://eco-cart-grocery-2.onrender.com/
+
+API docs:https://eco-cart-grocery.onrender.com/api/docs
 
 ## Current status
 
