@@ -14,6 +14,8 @@ import Signup from "./pages/signup";
 import ForgotPassword from "./pages/forgotpassword";
 import VerifyEmail from "./pages/verify-email";
 import MockCheckout from "./pages/mock-checkout";
+import CheckoutReturn from "./pages/checkout-return";
+import NotFound from "./pages/not-found";
 
 import Categories from "./pages/categories";
 import AboutPage from "./pages/about";
@@ -42,6 +44,13 @@ const router = createBrowserRouter([
       { path: "forgot-password", element: <ForgotPassword /> },
       { path: "verify-email", element: <VerifyEmail /> },
       { path: "mock-checkout/:reference", element: <MockCheckout /> },
+      { path: "checkout/return", element: <CheckoutReturn /> },
+      { path: "payment/return", element: <CheckoutReturn /> },
+      { path: "payments/return", element: <CheckoutReturn /> },
+      { path: "payment/success", element: <CheckoutReturn /> },
+      { path: "payments/success", element: <CheckoutReturn /> },
+      { path: "chapa/return", element: <CheckoutReturn /> },
+      { path: "chapa/callback", element: <CheckoutReturn /> },
       { path: "/", element: <HomeShop /> },
       { path: "product/:productId", element: <ProductDetail /> },
       { path: "categories", element: <Categories /> },
@@ -61,6 +70,7 @@ const router = createBrowserRouter([
       { path: "/admin/payments", element: <AdminPayments /> },
       { path: "/admin/users", element: <AdminUsers /> },
       { path: "/admin/notifications", element: <AdminNotifications /> },
+      { path: "*", element: <NotFound /> },
     ],
   },
 ]);

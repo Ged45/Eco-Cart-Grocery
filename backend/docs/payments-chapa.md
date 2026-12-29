@@ -16,8 +16,8 @@ modules have been integrated.
 | `CHAPA_SECRET_KEY` | Live adapter | Server-side Chapa API key |
 | `CHAPA_WEBHOOK_SECRET` | Live adapter | HMAC-SHA256 webhook signing secret |
 | `CHAPA_BASE_URL` | Live adapter | HTTPS API origin, normally `https://api.chapa.global` |
-| `CHAPA_CALLBACK_URL` | Live adapter | HTTPS callback value sent during hosted-checkout initialization |
-| `CHAPA_RETURN_URL` | Live adapter | HTTPS customer return URL |
+| `CHAPA_CALLBACK_URL` | Live adapter | HTTPS callback value sent during hosted-checkout initialization (normally the backend `/api/v1/payments/chapa/webhook`) |
+| `CHAPA_RETURN_URL` | Live adapter | HTTPS customer return URL on the frontend, normally `https://<frontend-host>/checkout/return` |
 
 Never put these credentials in frontend configuration, logs, source control, or
 the checkout request. `CHAPA_ENV=mock` is rejected when `NODE_ENV=production`.

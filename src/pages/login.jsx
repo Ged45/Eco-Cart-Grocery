@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { motion } from "framer-motion";
 import { Mail, Lock, Eye, EyeOff, LogIn, ArrowLeft } from "lucide-react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 
 export function Login() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { signIn, resendVerification } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -37,8 +38,10 @@ export function Login() {
     setIsLoading(true);
     try {
       const session = await signIn(email.trim(), password);
+      const next = searchParams.get("next");
+      const safeNext = next && next.startsWith("/") && !next.startsWith("//") ? next : null;
       setTimeout(
-        () => navigate(session.user.role === "ADMIN" ? "/admin" : "/"),
+        () => navigate(safeNext || (session.user.role === "ADMIN" ? "/admin" : "/")),
         0
       );
     } catch (err) {

@@ -204,6 +204,14 @@ function Checkout() {
           idempotencyRequest.current.key,
           requestPayload
         );
+        const pendingReference = result?.payment?.transactionReference;
+        if (pendingReference) {
+          try {
+            localStorage.setItem("ecocart.pendingPayment", pendingReference);
+          } catch {
+            // localStorage unavailable; the return page can still use the URL.
+          }
+        }
         setCheckoutOrder(result);
         setStep(3);
       } else {
