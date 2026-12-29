@@ -250,6 +250,7 @@ All cart and checkout routes require a customer JWT.
 | PATCH | `/cart/items/:itemId` | Change quantity |
 | DELETE | `/cart/items/:itemId` | Remove an item |
 | POST | `/checkout` | Create order, reserve stock, initialize payment |
+| GET | `/checkout/pending` | Get the account's checkout that is still awaiting payment (or `null`) |
 
 Checkout rules:
 

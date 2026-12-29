@@ -54,6 +54,21 @@ export class PrismaCheckoutOrderAdapter implements CheckoutOrderPort {
     return order ? this.toRecordWithUrl(order) : null;
   }
 
+  async findPendingCheckout(
+    userId: string,
+  ): Promise<CheckoutOrderRecord | null> {
+    const order = await this.prisma.order.findFirst({
+      where: {
+        userId,
+        status: OrderStatus.PENDING_PAYMENT,
+        stockReleasedAt: null,
+      },
+      include: orderInclude,
+      orderBy: { createdAt: 'desc' },
+    });
+    return order ? this.toRecordWithUrl(order) : null;
+  }
+
   async createPendingCheckout(
     input: CreatePendingCheckoutInput,
   ): Promise<CheckoutOrderRecord> {

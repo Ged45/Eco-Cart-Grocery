@@ -26,6 +26,8 @@ interface ChapaVerifyResponse {
   status?: unknown;
   data?: {
     merchant_reference?: unknown;
+    /** Some older Chapa examples use this misspelled key. */
+    merchant_referece?: unknown;
     amount?: unknown;
     currency?: unknown;
     status?: unknown;
@@ -252,17 +254,28 @@ export class LiveChapaGateway implements PaymentGateway {
       );
     }
 
+    // Compare values, not their text form. Chapa can return the amount as a
+    // numeric string, the currency in lower case, and the status in lower case.
+    // Some older Chapa responses misspell merchant_reference as merchant_referece.
+    const chapaReference =
+      readReference(payment.merchant_reference) ??
+      readReference(payment.merchant_referece);
+    const chapaAmount = readAmountCents(payment.amount);
+    const chapaCurrency = readCurrency(payment.currency);
+    const chapaStatus = readStatus(payment.status);
+    const expectedCurrency = readCurrency(input.currency);
+
     const mismatches: string[] = [];
-    if (payment.merchant_reference !== input.merchantReference) {
+    if (chapaReference !== input.merchantReference.trim()) {
       mismatches.push('merchant_reference');
     }
-    if (payment.amount !== input.amountCents) {
+    if (chapaAmount === null || chapaAmount !== input.amountCents) {
       mismatches.push('amount');
     }
-    if (payment.currency !== input.currency) {
+    if (chapaCurrency === null || chapaCurrency !== expectedCurrency) {
       mismatches.push('currency');
     }
-    if (typeof payment.status !== 'string') {
+    if (chapaStatus === null) {
       mismatches.push('status');
     }
     if (mismatches.length > 0) {
@@ -272,6 +285,7 @@ export class LiveChapaGateway implements PaymentGateway {
           `amountCents:${describeValue(input.amountCents)}, ` +
           `currency:${describeValue(input.currency)}} ` +
           `chapa={merchant_reference:${describeValue(payment.merchant_reference)}, ` +
+          `merchant_referece:${describeValue(payment.merchant_referece)}, ` +
           `amount:${describeValue(payment.amount)}, ` +
           `currency:${describeValue(payment.currency)}, ` +
           `status:${describeValue(payment.status)}}`,
@@ -282,7 +296,7 @@ export class LiveChapaGateway implements PaymentGateway {
     }
 
     let status: VerifiedPaymentResult['status'];
-    switch (payment.status) {
+    switch (chapaStatus) {
       case 'SUCCESS':
         status = 'SUCCEEDED';
         break;
@@ -292,6 +306,7 @@ export class LiveChapaGateway implements PaymentGateway {
         break;
       case 'FAILED':
       case 'CANCELLED':
+      case 'CANCELED':
       case 'INCOMPLETE':
       case 'BLOCKED':
         status = 'FAILED';
@@ -330,6 +345,45 @@ export function normalizeChapaPhoneNumber(phone: string): string {
     return `251${digits}`;
   }
   return digits;
+}
+
+function readReference(value: unknown): string | null {
+  if (typeof value !== 'string') {
+    return null;
+  }
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+function readAmountCents(value: unknown): number | null {
+  if (typeof value === 'number') {
+    return Number.isSafeInteger(value) ? value : null;
+  }
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (!/^\d+$/.test(trimmed)) {
+      return null;
+    }
+    const parsed = Number(trimmed);
+    return Number.isSafeInteger(parsed) ? parsed : null;
+  }
+  return null;
+}
+
+function readCurrency(value: unknown): string | null {
+  if (typeof value !== 'string') {
+    return null;
+  }
+  const normalized = value.trim().toUpperCase();
+  return normalized.length > 0 ? normalized : null;
+}
+
+function readStatus(value: unknown): string | null {
+  if (typeof value !== 'string') {
+    return null;
+  }
+  const normalized = value.trim().toUpperCase();
+  return normalized.length > 0 ? normalized : null;
 }
 
 function describeValue(value: unknown): string {

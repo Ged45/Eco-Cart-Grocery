@@ -63,6 +63,7 @@ export interface CheckoutOrderPort {
     userId: string,
     idempotencyKey: string,
   ): Promise<CheckoutOrderRecord | null>;
+  findPendingCheckout(userId: string): Promise<CheckoutOrderRecord | null>;
   createPendingCheckout(
     input: CreatePendingCheckoutInput,
   ): Promise<CheckoutOrderRecord>;

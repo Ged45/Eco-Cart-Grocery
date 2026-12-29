@@ -100,6 +100,7 @@ function createPaymentService(
 function createOrders(record = createRecord()) {
   const orders: jest.Mocked<CheckoutOrderPort> = {
     findByIdempotencyKey: jest.fn(() => Promise.resolve(null)),
+    findPendingCheckout: jest.fn(() => Promise.resolve(null)),
     createPendingCheckout: jest.fn((input: CreatePendingCheckoutInput) => {
       record.order.requestHash = input.requestHash;
       return Promise.resolve(record);

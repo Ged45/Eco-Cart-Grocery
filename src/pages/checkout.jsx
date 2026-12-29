@@ -66,6 +66,7 @@ function Checkout() {
   const [checkoutError, setCheckoutError] = useState("");
   const [verificationMessage, setVerificationMessage] = useState("");
   const [checkoutOrder, setCheckoutOrder] = useState(null);
+  const [pendingCheckout, setPendingCheckout] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isVerifying, setIsVerifying] = useState(false);
   const [paymentScenario, setPaymentScenario] = useState("success");
@@ -74,10 +75,47 @@ function Checkout() {
   const verifyInProgress = useRef(false);
   const redirectedOrderRef = useRef(null);
   const idempotencyRequest = useRef(null);
+  const pendingChecked = useRef(false);
 
   useEffect(() => {
     if (accessToken && !cartLoading && !quote && !cartError) refreshCart();
   }, [accessToken, cartLoading, cartError, quote, refreshCart]);
+
+  // Find a checkout that is still awaiting payment for this account.
+  useEffect(() => {
+    if (!accessToken || pendingChecked.current) return;
+    pendingChecked.current = true;
+    let cancelled = false;
+    cartApi
+      .getPendingCheckout(accessToken)
+      .then((result) => {
+        if (!cancelled && result?.payment?.transactionReference) {
+          setPendingCheckout(result);
+        }
+      })
+      .catch(() => {
+        // Best-effort lookup; the normal checkout flow still works.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [accessToken]);
+
+  const resumePendingPayment = (record = pendingCheckout) => {
+    if (!record) return;
+    const reference = record?.payment?.transactionReference;
+    if (reference) {
+      try {
+        localStorage.setItem("ecocart.pendingPayment", reference);
+      } catch {
+        // localStorage unavailable; the return page can still use the URL.
+      }
+    }
+    setCheckoutError("");
+    setVerificationMessage("");
+    setCheckoutOrder(record);
+    setStep(3);
+  };
 
   useEffect(() => {
     if (
@@ -87,11 +125,12 @@ function Checkout() {
       quote &&
       cartItems.length === 0 &&
       !checkoutOrder &&
+      !pendingCheckout &&
       !orderPlaced
     ) {
       navigate("/cart");
     }
-  }, [cartAuthenticated, cartLoading, cartError, quote, cartItems.length, checkoutOrder, orderPlaced, navigate]);
+  }, [cartAuthenticated, cartLoading, cartError, quote, cartItems.length, checkoutOrder, pendingCheckout, orderPlaced, navigate]);
 
   useEffect(() => {
     if (!orderPlaced) return;
@@ -226,6 +265,21 @@ function Checkout() {
         setOrderPlaced(true);
       }
     } catch (error) {
+      if (
+        error?.status === 409 &&
+        /already awaiting payment/i.test(error.message || "")
+      ) {
+        try {
+          const pending = await cartApi.getPendingCheckout(accessToken);
+          if (pending?.payment?.transactionReference) {
+            setPendingCheckout(pending);
+            resumePendingPayment(pending);
+            return;
+          }
+        } catch {
+          // Fall through and show the original checkout error.
+        }
+      }
       setCheckoutError(error.message || "Unable to submit checkout.");
     } finally {
       submitInProgress.current = false;
@@ -324,6 +378,24 @@ function Checkout() {
         {unavailableItems && (
           <div className="mb-6 rounded-lg border border-amber-200 bg-amber-50 p-4 text-amber-800" role="alert">
             One or more cart products are unavailable. Return to your cart to remove them.
+          </div>
+        )}
+
+        {pendingCheckout && !checkoutOrder && !orderPlaced && (
+          <div className="mb-6 rounded-lg border border-amber-200 bg-amber-50 p-4 text-amber-900" role="status">
+            <p className="font-medium">You have an order awaiting payment.</p>
+            <p className="mt-1 text-sm">
+              Order {pendingCheckout.id} ·{" "}
+              {formatCents(pendingCheckout.totalCents, pendingCheckout.currency)}.
+              Finish it before you start a new checkout.
+            </p>
+            <button
+              type="button"
+              onClick={() => resumePendingPayment()}
+              className="mt-3 rounded-lg bg-green-600 px-4 py-2 font-semibold text-white hover:bg-green-700"
+            >
+              Finish pending payment
+            </button>
           </div>
         )}
 

@@ -125,6 +125,59 @@ describe('LiveChapaGateway', () => {
     ).rejects.toBeInstanceOf(BadGatewayException);
   });
 
+  it('accepts equivalent amount, currency, reference and status forms', async () => {
+    jest.spyOn(global, 'fetch').mockResolvedValue(
+      response({
+        status: 'success',
+        data: {
+          status: 'success',
+          merchant_referece: ' EC123456789012345678 ',
+          amount: '5999',
+          currency: 'usd',
+        },
+      }),
+    );
+    const gateway = new LiveChapaGateway(createConfig());
+
+    await expect(
+      gateway.verifyPayment({
+        orderId: 'order-id',
+        merchantReference: 'EC123456789012345678',
+        amountCents: 5999,
+        currency: 'USD',
+      }),
+    ).resolves.toEqual({
+      status: 'SUCCEEDED',
+      merchantReference: 'EC123456789012345678',
+      amountCents: 5999,
+      currency: 'USD',
+    });
+  });
+
+  it('maps lower-case Chapa failure statuses to FAILED', async () => {
+    jest.spyOn(global, 'fetch').mockResolvedValue(
+      response({
+        status: 'success',
+        data: {
+          status: 'cancelled',
+          merchant_reference: 'EC123456789012345678',
+          amount: 5999,
+          currency: 'USD',
+        },
+      }),
+    );
+    const gateway = new LiveChapaGateway(createConfig());
+
+    await expect(
+      gateway.verifyPayment({
+        orderId: 'order-id',
+        merchantReference: 'EC123456789012345678',
+        amountCents: 5999,
+        currency: 'USD',
+      }),
+    ).resolves.toMatchObject({ status: 'FAILED' });
+  });
+
   it('logs stored and returned fields when verification does not match', async () => {
     const warn = jest
       .spyOn(Logger.prototype, 'warn')
@@ -135,7 +188,7 @@ describe('LiveChapaGateway', () => {
         data: {
           status: 'SUCCESS',
           merchant_reference: 'EC999999999999999999',
-          amount: '5999',
+          amount: '100',
           currency: 'ETB',
         },
       }),
@@ -158,7 +211,7 @@ describe('LiveChapaGateway', () => {
     expect(logged).toContain('amountCents:number:5999');
     expect(logged).toContain('currency:string:"USD"');
     expect(logged).toContain('merchant_reference:string:"EC999999999999999999"');
-    expect(logged).toContain('amount:string:"5999"');
+    expect(logged).toContain('amount:string:"100"');
     expect(logged).toContain('currency:string:"ETB"');
     expect(logged).not.toContain('test-secret');
     expect(logged).not.toContain('webhook-secret');

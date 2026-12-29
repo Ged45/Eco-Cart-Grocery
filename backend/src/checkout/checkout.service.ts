@@ -89,6 +89,12 @@ export class CheckoutService {
     return this.initializeOrReturn(record, payment);
   }
 
+  async getPending(userId: string) {
+    await this.paymentService.expireDueReservations(new Date(), userId);
+    const record = await this.orders.findPendingCheckout(userId);
+    return record ? this.toCheckoutResponse(record) : null;
+  }
+
   private async initializeOrReturn(
     record: CheckoutOrderRecord,
     payment: CheckoutPaymentDto,

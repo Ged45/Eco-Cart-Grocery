@@ -1,4 +1,4 @@
-import { Body, Controller, Headers, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Headers, Post, UseGuards } from '@nestjs/common';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CheckoutService } from './checkout.service';
@@ -8,6 +8,11 @@ import { SubmitCheckoutDto } from './dto/shipping-address.dto';
 @UseGuards(JwtAuthGuard)
 export class CheckoutController {
   constructor(private readonly checkoutService: CheckoutService) {}
+
+  @Get('pending')
+  getPendingCheckout(@CurrentUser() userId: string) {
+    return this.checkoutService.getPending(userId);
+  }
 
   @Post()
   submitCheckout(

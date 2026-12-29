@@ -41,6 +41,7 @@ function createRecord(
 function createOrders(record: CheckoutOrderRecord) {
   const orders: jest.Mocked<CheckoutOrderPort> = {
     findByIdempotencyKey: jest.fn().mockResolvedValue(null),
+    findPendingCheckout: jest.fn().mockResolvedValue(null),
     createPendingCheckout: jest.fn().mockResolvedValue(record),
     saveCheckoutUrl: jest.fn().mockResolvedValue(''),
     findPaymentForUser: jest.fn().mockResolvedValue(record),

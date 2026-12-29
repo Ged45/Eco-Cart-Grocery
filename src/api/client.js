@@ -214,6 +214,9 @@ export const cartApi = {
       method: "DELETE",
     });
   },
+  getPendingCheckout(accessToken) {
+    return request("/checkout/pending", { accessToken });
+  },
   submitCheckout(accessToken, idempotencyKey, checkout) {
     return request("/checkout", {
       accessToken,
