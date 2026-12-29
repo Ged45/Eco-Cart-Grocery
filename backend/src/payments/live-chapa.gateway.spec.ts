@@ -1,4 +1,4 @@
-import { BadGatewayException } from '@nestjs/common';
+import { BadGatewayException, Logger } from '@nestjs/common';
 import { createHmac } from 'node:crypto';
 import { LiveChapaGateway } from './live-chapa.gateway';
 
@@ -123,6 +123,45 @@ describe('LiveChapaGateway', () => {
         currency: 'USD',
       }),
     ).rejects.toBeInstanceOf(BadGatewayException);
+  });
+
+  it('logs stored and returned fields when verification does not match', async () => {
+    const warn = jest
+      .spyOn(Logger.prototype, 'warn')
+      .mockImplementation(() => undefined);
+    jest.spyOn(global, 'fetch').mockResolvedValue(
+      response({
+        status: 'success',
+        data: {
+          status: 'SUCCESS',
+          merchant_reference: 'EC999999999999999999',
+          amount: '5999',
+          currency: 'ETB',
+        },
+      }),
+    );
+    const gateway = new LiveChapaGateway(createConfig());
+
+    await expect(
+      gateway.verifyPayment({
+        orderId: 'order-id',
+        merchantReference: 'EC123456789012345678',
+        amountCents: 5999,
+        currency: 'USD',
+      }),
+    ).rejects.toThrow('Chapa payment state did not match the stored attempt.');
+
+    expect(warn).toHaveBeenCalledTimes(1);
+    const logged = String(warn.mock.calls[0][0]);
+    expect(logged).toContain('merchant_reference, amount, currency');
+    expect(logged).toContain('merchantReference:string:"EC123456789012345678"');
+    expect(logged).toContain('amountCents:number:5999');
+    expect(logged).toContain('currency:string:"USD"');
+    expect(logged).toContain('merchant_reference:string:"EC999999999999999999"');
+    expect(logged).toContain('amount:string:"5999"');
+    expect(logged).toContain('currency:string:"ETB"');
+    expect(logged).not.toContain('test-secret');
+    expect(logged).not.toContain('webhook-secret');
   });
 
   it('cancels expired hosted links and confirms provider-side terminal state', async () => {

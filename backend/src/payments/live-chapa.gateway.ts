@@ -1,6 +1,7 @@
 import {
   BadGatewayException,
   Injectable,
+  Logger,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { createHmac, timingSafeEqual } from 'node:crypto';
@@ -42,6 +43,7 @@ const REQUEST_TIMEOUT_MS = 10_000;
 
 @Injectable()
 export class LiveChapaGateway implements PaymentGateway {
+  private readonly logger = new Logger(LiveChapaGateway.name);
   readonly provider = 'chapa' as const;
   readonly mode: 'test' | 'live';
   private readonly baseUrl: string;
@@ -250,12 +252,30 @@ export class LiveChapaGateway implements PaymentGateway {
       );
     }
 
-    if (
-      payment.merchant_reference !== input.merchantReference ||
-      payment.amount !== input.amountCents ||
-      payment.currency !== input.currency ||
-      typeof payment.status !== 'string'
-    ) {
+    const mismatches: string[] = [];
+    if (payment.merchant_reference !== input.merchantReference) {
+      mismatches.push('merchant_reference');
+    }
+    if (payment.amount !== input.amountCents) {
+      mismatches.push('amount');
+    }
+    if (payment.currency !== input.currency) {
+      mismatches.push('currency');
+    }
+    if (typeof payment.status !== 'string') {
+      mismatches.push('status');
+    }
+    if (mismatches.length > 0) {
+      this.logger.warn(
+        `Chapa verification mismatch (${mismatches.join(', ')}): ` +
+          `stored={merchantReference:${describeValue(input.merchantReference)}, ` +
+          `amountCents:${describeValue(input.amountCents)}, ` +
+          `currency:${describeValue(input.currency)}} ` +
+          `chapa={merchant_reference:${describeValue(payment.merchant_reference)}, ` +
+          `amount:${describeValue(payment.amount)}, ` +
+          `currency:${describeValue(payment.currency)}, ` +
+          `status:${describeValue(payment.status)}}`,
+      );
       throw new BadGatewayException(
         'Chapa payment state did not match the stored attempt.',
       );
@@ -310,6 +330,26 @@ export function normalizeChapaPhoneNumber(phone: string): string {
     return `251${digits}`;
   }
   return digits;
+}
+
+function describeValue(value: unknown): string {
+  if (value === undefined) {
+    return 'undefined';
+  }
+  if (value === null) {
+    return 'null';
+  }
+  const kind = Array.isArray(value) ? 'array' : typeof value;
+  let text: string;
+  try {
+    text = JSON.stringify(value) ?? String(value);
+  } catch {
+    text = String(value);
+  }
+  if (text.length > 120) {
+    text = `${text.slice(0, 120)}...`;
+  }
+  return `${kind}:${text}`;
 }
 
 function requiredConfig(config: ConfigService, key: string): string {
