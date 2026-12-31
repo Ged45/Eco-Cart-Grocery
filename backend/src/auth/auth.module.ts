@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+<<<<<<< HEAD
 import { JwtModule } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
 import { ConfigModule, ConfigService } from '@nestjs/config';
@@ -30,5 +31,19 @@ import { PrismaModule } from '../prisma/prisma.module';
   controllers: [AuthController],
   providers: [AuthService, JwtStrategy],
   exports: [AuthService, JwtStrategy, PassportModule],
+=======
+import { AdminRoleGuard } from '../common/guards/admin-role.guard';
+import { NotificationsModule } from '../notifications/notifications.module';
+import { AdminUsersController, AuthController } from './auth.controller';
+import { AuthService } from './auth.service';
+import { JwtAuthGuard } from './jwt-auth.guard';
+import { RolesGuard } from './roles.guard';
+
+@Module({
+  imports: [NotificationsModule],
+  controllers: [AuthController, AdminUsersController],
+  providers: [AuthService, JwtAuthGuard, AdminRoleGuard, RolesGuard],
+  exports: [AuthService, JwtAuthGuard, AdminRoleGuard, RolesGuard],
+>>>>>>> origin/main
 })
 export class AuthModule {}

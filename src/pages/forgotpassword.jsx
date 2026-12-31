@@ -35,9 +35,12 @@ function ForgotPassword() {
           </>
         ) : (
           <>
-            <h2>Check Your Email</h2>
+            <h2>Password reset requested</h2>
             <p>
-              If your email is registered, you’ll receive a reset link shortly.
+              Password reset by email is not available yet. To reset your
+              password, contact the Eco-Cart support team from the{" "}
+              <Link to="/contact">Contact</Link> page and include your account
+              email.
             </p>
           </>
         )}

@@ -6,8 +6,10 @@ import { Heart } from "lucide-react";
 
 const ProductCard = ({ product }) => {
   const [quantity, setQuantity] = useState(1);
+  const [isAdding, setIsAdding] = useState(false);
+  const [addError, setAddError] = useState("");
   const navigate = useNavigate();
-  const { addToCart, toggleFavorite, isFavorite } = useCart();
+  const { addToCart, toggleFavorite, isFavorite, cartMutating } = useCart();
   const { isLoggedIn } = useAuth();
   const favorite = isFavorite(product.id);
 
@@ -15,13 +17,17 @@ const ProductCard = ({ product }) => {
     navigate(`/product/${product.id}`);
   };
 
-  const handleAddToCart = (e) => {
+  const handleAddToCart = async (e) => {
     e.stopPropagation(); // Prevents navigation
     if (!isLoggedIn) {
       navigate("/login");
       return;
     }
-    addToCart(product, quantity);
+    setIsAdding(true);
+    setAddError("");
+    const result = await addToCart(product, quantity);
+    if (!result.ok) setAddError(result.error || "Unable to add this product.");
+    setIsAdding(false);
   };
 
   const handleToggleFavorite = (e) => {
@@ -117,16 +123,17 @@ const ProductCard = ({ product }) => {
 
       <button
         onClick={handleAddToCart}
-        disabled={product.outOfStock}
+        disabled={product.outOfStock || isAdding || cartMutating}
         className={`mt-auto py-2 rounded-xl text-white transition w-full
         ${
           product.outOfStock
             ? "bg-gray-400 cursor-not-allowed"
-            : "bg-green-500 hover:bg-green-600"
+            : "bg-green-500 hover:bg-green-600 disabled:opacity-50"
         }`}
       >
         {product.outOfStock ? "Unavailable" : "Add to Cart"}
       </button>
+      {addError && <p className="text-sm text-red-600" role="alert">{addError}</p>}
     </div>
   );
 };

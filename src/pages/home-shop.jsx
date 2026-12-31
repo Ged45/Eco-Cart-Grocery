@@ -1,57 +1,67 @@
 import { useState, useEffect } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Search } from "lucide-react";
-import { Leaf } from "lucide-react";
+import { Search, Leaf } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import ProductCard from "../components/ProductsCard.jsx";
-import { MOCK_PRODUCTS } from "../assets/products.js";
+import { getCategories, getProducts } from "../services/catalogueApi.js";
 
-const categories = [
-  "All",
-  "Fruits",
-  "Vegetables",
-  "Bakery",
-  "Dairy",
-  "Meat",
-  "Seafood",
-];
-
-const productsWithStock = MOCK_PRODUCTS.map((product) => ({
-  ...product,
-  outOfStock: Math.random() < 0.2, // 20% chance
-}));
+const DEFAULT_CATEGORIES = ["All"];
 
 const HomeShop = () => {
   const [searchParams] = useSearchParams();
+  const [categories, setCategories] = useState(DEFAULT_CATEGORIES);
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [search, setSearch] = useState("");
   const [organicOnly, setOrganicOnly] = useState(false);
+  const [products, setProducts] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [isFallback, setIsFallback] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    getCategories().then(({ items, isFallback: fallback }) => {
+      if (!active) return;
+      setCategories(["All", ...items.map((c) => c.name)]);
+      setIsFallback(fallback);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     const categoryParam = searchParams.get("category");
     const organicParam = searchParams.get("organic");
 
-    if (categoryParam && categories.includes(categoryParam)) {
-      setSelectedCategory(categoryParam);
-    } else {
-      setSelectedCategory("All");
-    }
-
+    setSelectedCategory(categoryParam || "All");
     setOrganicOnly(organicParam === "true");
   }, [searchParams]);
 
-  const filteredProducts = productsWithStock.filter((product) => {
-    const matchesCategory =
-      selectedCategory === "All" || product.category === selectedCategory;
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    const timer = setTimeout(() => {
+      getProducts({
+        q: search.trim() || undefined,
+        category: selectedCategory !== "All" ? selectedCategory : undefined,
+        organic: organicOnly ? true : undefined,
+        limit: 50,
+      })
+        .then(({ items, isFallback: fallback }) => {
+          if (!active) return;
+          setProducts(items);
+          setIsFallback(fallback);
+        })
+        .finally(() => {
+          if (active) setLoading(false);
+        });
+    }, 150);
 
-    const matchesSearch = product.name
-      .toLowerCase()
-      .includes(search.toLowerCase());
-
-    const matchesOrganic = organicOnly ? product.organic : true;
-
-    return matchesCategory && matchesSearch && matchesOrganic;
-  });
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [search, selectedCategory, organicOnly]);
 
   return (
     <div
@@ -63,9 +73,15 @@ const HomeShop = () => {
       <h1 className="text-xl sm:text-2xl md:text-3xl font-bold mb-2">
         Browse Products
       </h1>
-      <h2 className="text-sm sm:text-base text-gray-500 max-w-2xl mb-8">
+      <h2 className="text-sm sm:text-base text-gray-500 max-w-2xl mb-4">
         Discover fresh, sustainable groceries delivered to your door
       </h2>
+
+      {isFallback && (
+        <p className="mb-4 text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 max-w-2xl">
+          Showing demo catalogue data (API server is currently unreachable).
+        </p>
+      )}
 
       <div className="relative w-full mb-8">
         <Search
@@ -76,7 +92,7 @@ const HomeShop = () => {
         <input
           type="text"
           placeholder="Search products..."
-          className="w-full pl-10 pr-3 py-2 sm:py-3 rounded-xl border border-gray-300 focus:outline-none focus:ring-1 focus:ring-green-500 transition"
+          className="w-full pl-10 pr-3 py-2 sm:py-3 rounded-xl border border-gray-300 bg-white focus:outline-none focus:ring-1 focus:ring-green-500 transition"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
@@ -90,9 +106,9 @@ const HomeShop = () => {
             onClick={() => setSelectedCategory(cat)}
             className={`px-3 sm:px-4 py-1 text-xs sm:text-sm rounded-full transition
     ${
-      selectedCategory === cat
+      selectedCategory.toLowerCase() === cat.toLowerCase()
         ? "bg-green-600 text-white "
-        : "bg-white border border-gray-300 hover:border-x-green-500 hover:border-b-green-500 hover:border-l-green-500 hover:border-r-green-500"
+        : "bg-white border border-gray-300 hover:border-green-500"
     }`}
           >
             {cat}
@@ -116,7 +132,7 @@ const HomeShop = () => {
         </button>
         {/* Product Count */}
         <p className="text-gray-500 text-sm">
-          {filteredProducts.length} products found
+          {loading ? "Loading..." : `${products.length} products found`}
         </p>
       </div>
 
@@ -130,7 +146,7 @@ const HomeShop = () => {
                    lg:grid-cols-4"
       >
         <AnimatePresence>
-          {filteredProducts.map((product) => (
+          {products.map((product) => (
             <motion.div
               key={product.id}
               layout
@@ -147,6 +163,12 @@ const HomeShop = () => {
           ))}
         </AnimatePresence>
       </motion.div>
+
+      {!loading && products.length === 0 && (
+        <div className="text-center py-16 text-gray-500">
+          No products matched your search and filter criteria.
+        </div>
+      )}
     </div>
   );
 };

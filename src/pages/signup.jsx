@@ -14,9 +14,10 @@ Check
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 
+
 export function Signup() {
 const navigate = useNavigate();
-  const { login } = useAuth();
+  const { register, resendVerification } = useAuth();
 
 const [formData, setFormData] = useState({
 fullName: '',
@@ -31,6 +32,19 @@ const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 const [isLoading, setIsLoading] = useState(false);
 const [errors, setErrors] = useState({});
 const [agreedToTerms, setAgreedToTerms] = useState(false);
+const [pending, setPending] = useState(null);
+const [resendMessage, setResendMessage] = useState('');
+
+const handleResend = async () => {
+if (!pending?.email) return;
+setResendMessage('Sending...');
+try {
+  await resendVerification(pending.email);
+  setResendMessage('If the account exists and is not verified, a new verification email was sent.');
+} catch (err) {
+  setResendMessage(err.message || 'Could not send the verification email.');
+}
+};
 
 const handleChange = (e) => {
 const { name, value } = e.target;
@@ -89,22 +103,28 @@ e.preventDefault();
 if (!validateForm()) return;
 
 setIsLoading(true);
-
-await new Promise(resolve => setTimeout(resolve, 1500));
-
-    navigate('/login');
-    // Store user data and log them in
-    const userData = {
-      fullName: formData.fullName,
-      email: formData.email,
-      phone: formData.phone,
-      firstName: formData.fullName.split(' ')[0],
-      lastName: formData.fullName.split(' ').slice(1).join(' ')
-    };
-
-    login(userData);
-    navigate('/');
-setIsLoading(false);
+try {
+  const payload = await register({
+    fullName: formData.fullName.trim(),
+    email: formData.email.trim(),
+    phone: formData.phone.trim(),
+    password: formData.password,
+  });
+  if (payload?.requiresEmailVerification) {
+    setPending({
+      email: payload.user?.email ?? formData.email.trim(),
+      emailSent: payload.verificationEmailSent !== false,
+    });
+    return;
+  }
+  if (payload?.user) {
+    navigate(payload.user.role === 'ADMIN' ? '/admin' : '/');
+  }
+} catch (err) {
+  setErrors({ submit: err.message || 'Could not create the account.' });
+} finally {
+  setIsLoading(false);
+}
 };
 
 return (
@@ -139,6 +159,31 @@ className="bg-white rounded-2xl shadow-xl p-8"
 <p className="text-gray-600">Join Eco-Cart</p>
 </div>
 
+{pending ? (
+<div className="space-y-4 text-center">
+<Mail className="mx-auto text-green-600" size={40} />
+<h2 className="text-xl font-bold">Check your email</h2>
+<p className="text-gray-600 text-sm">
+We sent a verification link to <strong>{pending.email}</strong> using Brevo. Open the link to activate your account, then log in.
+</p>
+{!pending.emailSent && (
+<p className="bg-amber-50 border border-amber-200 text-amber-700 px-4 py-3 rounded-lg text-sm">
+The verification email could not be sent right now. You can request a new link below.
+</p>
+)}
+{resendMessage && (
+<p className="text-sm text-gray-600">{resendMessage}</p>
+)}
+<button
+type="button"
+onClick={handleResend}
+className="w-full bg-green-600 text-white py-3 rounded-lg"
+>
+Resend verification email
+</button>
+<Link to="/login" className="block text-green-600">Go to login</Link>
+</div>
+) : (
 <form onSubmit={handleSubmit} className="space-y-4">
 
 {/* Name */}
@@ -213,6 +258,11 @@ onChange={(e) => setAgreedToTerms(e.target.checked)}
 I agree to terms
 </label>
 {errors.terms && <p className="text-red-500 text-sm">{errors.terms}</p>}
+{errors.submit && (
+<div className="bg-red-50 border border-red-200 text-red-600 px-4 py-3 rounded-lg text-sm">
+{errors.submit}
+</div>
+)}
 
 {/* Submit */}
 <button
@@ -222,6 +272,7 @@ className="w-full bg-green-600 text-white py-3 rounded-lg"
 {isLoading ? 'Creating...' : 'Create Account'}
 </button>
 </form>
+)}
 
 {/* Login link */}
 <p className="mt-4 text-center text-sm">
