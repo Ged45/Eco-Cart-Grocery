@@ -4,18 +4,6 @@
   "testEnvironment": "node",
   "testRegex": ".e2e-spec.ts$",
   "transform": {
-<<<<<<< HEAD
-    "^.+\\.(t|j)s$": ["ts-jest", {
-      "tsconfig": {
-        "module": "commonjs",
-        "esModuleInterop": true
-      }
-    }]
-  },
-  "moduleNameMapper": {
-    "^src/(.*)$": "<rootDir>/../src/$1"
-=======
     "^.+\\.(t|j)s$": "ts-jest"
->>>>>>> origin/main
   }
 }

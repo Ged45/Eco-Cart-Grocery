@@ -1,18 +1,4 @@
 import {
-<<<<<<< HEAD
-  Controller,
-  Get,
-  Param,
-  Query,
-  HttpCode,
-  HttpStatus,
-  Version,
-  ParseIntPipe,
-  DefaultValuePipe,
-} from '@nestjs/common';
-import { CategoriesService } from './categories.service';
-
-=======
   Body,
   Controller,
   Delete,
@@ -36,51 +22,11 @@ import { CreateCategoryDto } from './dto/create-category.dto';
 import { UpdateCategoryDto } from './dto/update-category.dto';
 
 @ApiTags('Categories')
->>>>>>> origin/main
 @Controller('categories')
 export class CategoriesController {
   constructor(private readonly categoriesService: CategoriesService) {}
 
   @Get()
-<<<<<<< HEAD
-  @Version('1')
-  @HttpCode(HttpStatus.OK)
-  async findAll(
-    @Query('page', new DefaultValuePipe(1), ParseIntPipe) page: number,
-    @Query('limit', new DefaultValuePipe(10), ParseIntPipe) limit: number,
-    @Query('parentId') parentId?: string,
-  ) {
-    const result = await this.categoriesService.findAllActive(page, limit, parentId);
-
-    return {
-      message: 'Categories retrieved successfully',
-      data: result,
-    };
-  }
-
-  @Get('slug/:slug')
-  @Version('1')
-  @HttpCode(HttpStatus.OK)
-  async findBySlug(@Param('slug') slug: string) {
-    const category = await this.categoriesService.findBySlugActive(slug);
-
-    return {
-      message: 'Category retrieved successfully',
-      data: category,
-    };
-  }
-
-  @Get(':id')
-  @Version('1')
-  @HttpCode(HttpStatus.OK)
-  async findOne(@Param('id') id: string) {
-    const category = await this.categoriesService.findOneActive(id);
-
-    return {
-      message: 'Category retrieved successfully',
-      data: category,
-    };
-=======
   @ApiOperation({ summary: 'List all grocery categories with active product counts' })
   @ApiResponse({ status: 200, type: [CategoryResponseDto] })
   findAll(): Promise<CategoryResponseDto[]> {
@@ -145,6 +91,5 @@ export class CategoriesController {
     @Param('id', new ParseUUIDPipe()) id: string,
   ): Promise<{ deleted: true; id: string }> {
     return this.categoriesService.remove(id);
->>>>>>> origin/main
   }
 }
