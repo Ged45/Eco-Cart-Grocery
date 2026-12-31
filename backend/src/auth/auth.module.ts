@@ -1,31 +1,15 @@
 import { Module } from '@nestjs/common';
-import { JwtModule, type JwtModuleOptions } from '@nestjs/jwt';
-import { PassportModule } from '@nestjs/passport';
-import { ConfigModule, ConfigService } from '@nestjs/config';
-import { AuthController } from './auth.controller.js';
-import { AuthService } from './auth.service.js';
-import { JwtStrategy } from './jwt.strategy.js';
-import { JwtAuthGuard } from './jwt-auth.guard.js';
-import { RolesGuard } from './roles.guard.js';
+import { AdminRoleGuard } from '../common/guards/admin-role.guard';
+import { NotificationsModule } from '../notifications/notifications.module';
+import { AdminUsersController, AuthController } from './auth.controller';
+import { AuthService } from './auth.service';
+import { JwtAuthGuard } from './jwt-auth.guard';
+import { RolesGuard } from './roles.guard';
 
 @Module({
-  imports: [
-    PassportModule,
-    JwtModule.registerAsync({
-      imports: [ConfigModule],
-      useFactory: async (config: ConfigService): Promise<JwtModuleOptions> => ({
-        secret: config.getOrThrow<string>('JWT_SECRET'),
-        signOptions: {
-          expiresIn: (config.get<string>('JWT_EXPIRES_IN') ?? '15m') as NonNullable<
-            JwtModuleOptions['signOptions']
-          >['expiresIn'],
-        },
-      }),
-      inject: [ConfigService],
-    }),
-  ],
-  controllers: [AuthController],
-  providers: [AuthService, JwtStrategy, JwtAuthGuard, RolesGuard],
-  exports: [JwtAuthGuard, RolesGuard, JwtModule],
+  imports: [NotificationsModule],
+  controllers: [AuthController, AdminUsersController],
+  providers: [AuthService, JwtAuthGuard, AdminRoleGuard, RolesGuard],
+  exports: [AuthService, JwtAuthGuard, AdminRoleGuard, RolesGuard],
 })
 export class AuthModule {}

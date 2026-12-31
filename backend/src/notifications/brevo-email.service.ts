@@ -15,8 +15,6 @@ export class BrevoEmailService {
   private readonly senderName = 'Eco-Cart Grocery';
 
   constructor() {
-    // ConfigModule.forRoot({ isGlobal: true }) loads backend/.env into
-    // process.env before feature modules read these values.
     this.apiKey = process.env.BREVO_API_KEY ?? '';
     this.senderEmail = process.env.BREVO_SENDER_EMAIL ?? '';
   }
@@ -29,8 +27,9 @@ export class BrevoEmailService {
       return;
     }
 
+    let response: Response;
     try {
-      const response = await fetch('https://api.brevo.com/v3/smtp/email', {
+      response = await fetch('https://api.brevo.com/v3/smtp/email', {
         method: 'POST',
         headers: {
           'api-key': this.apiKey,
@@ -44,15 +43,18 @@ export class BrevoEmailService {
           htmlContent: payload.htmlContent,
         }),
       });
-
-      if (!response.ok) {
-        const text = await response.text();
-        this.logger.error(`Brevo API error ${response.status}: ${text}`);
-      } else {
-        this.logger.log(`Email sent to ${payload.to}: ${payload.subject}`);
-      }
     } catch (err) {
-      this.logger.error('Brevo send failed', err);
+      const message = err instanceof Error ? err.message : String(err);
+      this.logger.error(`Brevo send failed: ${message}`);
+      throw new Error(`Email provider unreachable: ${message}`);
     }
+
+    if (!response.ok) {
+      const text = await response.text().catch(() => '');
+      this.logger.error(`Brevo API error ${response.status}: ${text}`);
+      throw new Error(`Brevo API error ${response.status}`);
+    }
+
+    this.logger.log(`Email sent to ${payload.to}: ${payload.subject}`);
   }
 }

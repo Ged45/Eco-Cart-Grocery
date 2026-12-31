@@ -1,7 +1,7 @@
 import { Test } from '@nestjs/testing';
 import { BadRequestException } from '@nestjs/common';
-import { ReportsService } from './reports.service.js';
-import { PrismaService } from '../prisma/prisma.service.js';
+import { ReportsService } from './reports.service';
+import { PrismaService } from '../prisma/prisma.service';
 
 describe('ReportsService', () => {
   let service: ReportsService;

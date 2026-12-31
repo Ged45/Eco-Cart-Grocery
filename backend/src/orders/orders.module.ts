@@ -1,11 +1,11 @@
 import { Module } from '@nestjs/common';
-import { OrdersController } from './orders.controller.js';
-import { OrdersService } from './orders.service.js';
-import { NotificationsModule } from '../notifications/notifications.module.js';
+import { OrdersController } from './orders.controller';
+import { OrdersService } from './orders.service';
 
+// PrismaModule is global, so no explicit import is required here.
 @Module({
-  imports: [NotificationsModule],
   controllers: [OrdersController],
   providers: [OrdersService],
+  exports: [OrdersService],
 })
 export class OrdersModule {}

@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import PDFDocument from 'pdfkit';
-import type { ReportFilters } from './reports.service.js';
+import type { ReportFilters } from './reports.service';
 
 export interface ReportSummary {
   totalOrders: number;

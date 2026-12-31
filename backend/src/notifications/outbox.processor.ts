@@ -1,16 +1,21 @@
 import {
   Injectable,
   Logger,
-  OnModuleInit,
   OnModuleDestroy,
+  OnModuleInit,
 } from '@nestjs/common';
-import { PrismaService } from '../prisma/prisma.service.js';
-import { NotificationsService } from './notifications.service.js';
+import { PrismaService } from '../prisma/prisma.service';
+import { NotificationsService } from './notifications.service';
+
+const MAX_ATTEMPTS = 5;
 
 /**
  * Polls the OutboxEvent table every 5 seconds and processes pending events.
- * This is the transactional-outbox consumer; it handles retries with
- * exponential back-off and caps attempts at 5.
+ * This is the transactional-outbox consumer for the Notification component.
+ * Retries use exponential back-off (10s, 20s, 40s, 80s) up to 5 attempts.
+ * RabbitMQ remains the transport for catalogue events; notification delivery
+ * also works when the broker is offline because the outbox is the source of
+ * truth.
  */
 @Injectable()
 export class OutboxProcessor implements OnModuleInit, OnModuleDestroy {
@@ -23,7 +28,14 @@ export class OutboxProcessor implements OnModuleInit, OnModuleDestroy {
   ) {}
 
   onModuleInit() {
+    if (
+      process.env.NODE_ENV === 'test' ||
+      process.env.OUTBOX_PROCESSOR_ENABLED === 'false'
+    ) {
+      return;
+    }
     this.timer = setInterval(() => void this.processPending(), 5_000);
+    this.timer.unref?.();
   }
 
   onModuleDestroy() {
@@ -31,14 +43,19 @@ export class OutboxProcessor implements OnModuleInit, OnModuleDestroy {
   }
 
   async processPending(): Promise<void> {
-    let events: Array<{ id: string; type: string; payload: unknown; attempts: number }>;
+    let events: Array<{
+      id: string;
+      type: string;
+      payload: unknown;
+      attempts: number;
+    }>;
 
     try {
       events = await this.prisma.outboxEvent.findMany({
         where: {
           status: 'PENDING',
           availableAt: { lte: new Date() },
-          attempts: { lt: 5 },
+          attempts: { lt: MAX_ATTEMPTS },
         },
         take: 20,
         orderBy: { createdAt: 'asc' },
@@ -52,7 +69,7 @@ export class OutboxProcessor implements OnModuleInit, OnModuleDestroy {
       try {
         await this.notifications.handleOrderEvent(
           event.type,
-          event.payload as Record<string, unknown>,
+          (event.payload ?? {}) as Record<string, unknown>,
         );
         await this.prisma.outboxEvent.update({
           where: { id: event.id },
@@ -60,7 +77,6 @@ export class OutboxProcessor implements OnModuleInit, OnModuleDestroy {
         });
       } catch (err) {
         this.logger.error(`Outbox event ${event.id} (${event.type}) failed`, err);
-        // Exponential back-off: 10s, 20s, 40s, 80s, 160s
         const delaySecs = Math.pow(2, event.attempts) * 10;
         await this.prisma.outboxEvent.update({
           where: { id: event.id },

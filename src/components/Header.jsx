@@ -1,21 +1,28 @@
 import { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { ShoppingBag, Leaf, Menu, X } from "lucide-react";
+import { ShoppingBag, Leaf, Menu, X, ShieldCheck } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
-
-
-
 import { useCart } from "../context/CartContext";
 import { useAuth } from "../context/AuthContext";
 import { ShoppingCart } from "./ShoppingCart";
-import NotificationBell from "./NotificationBell.jsx";
 
 export function Header() {
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
-  const { cartItems, totalItems, updateQuantity, removeItem } = useCart();
-  const { user } = useAuth();
+  const {
+    cartItems,
+    totalItems,
+    updateQuantity,
+    removeItem,
+    cartAuthenticated,
+    cartLoading,
+    cartMutating,
+    cartError,
+    quote,
+    refreshCart,
+  } = useCart();
+  const { isAdmin } = useAuth();
   const location = useLocation();
 
   const navLinks = [
@@ -25,9 +32,6 @@ export function Header() {
     { path: "/about", label: "About" },
     { path: "/contact", label: "Contact" },
     { path: "/account", label: "Account" },
-    ...(user?.role === "ADMIN"
-      ? [{ path: "/admin/reports", label: "Reports" }]
-      : []),
   ];
 
   // Helper to check if a link is active
@@ -38,7 +42,6 @@ export function Header() {
       <header className="sticky top-0 bg-white/95 backdrop-blur-sm shadow-sm z-30">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between h-16">
-            
             {/* Logo */}
             <Link to="/">
               <motion.div
@@ -53,9 +56,7 @@ export function Header() {
                   <h1 className="text-xl font-bold text-gray-900">
                     Eco-Cart Grocery
                   </h1>
-                  <p className="text-xs text-gray-500">
-                    Fresh & Sustainable
-                  </p>
+                  <p className="text-xs text-gray-500">Fresh & Sustainable</p>
                 </div>
               </motion.div>
             </Link>
@@ -78,19 +79,33 @@ export function Header() {
                     <motion.div
                       layoutId="activeTab"
                       className="absolute bottom-0 left-0 right-0 h-0.5 bg-green-600"
-                      transition={{ type: "spring", stiffness: 380, damping: 30 }}
+                      transition={{
+                        type: "spring",
+                        stiffness: 380,
+                        damping: 30,
+                      }}
                     />
                   )}
                 </Link>
               ))}
             </nav>
 
-            {/* Cart + Mobile Menu */}
+            {/* Cart + Admin + Mobile Menu */}
             <div className="flex items-center gap-2">
-
-              {/* Notifications */}
-              <NotificationBell />
-
+              {/* Admin link — only visible to admin role */}
+              {isAdmin && (
+                <Link
+                  to="/admin"
+                  className={`hidden md:flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium transition-all ${
+                    location.pathname === "/admin"
+                      ? "bg-green-100 text-green-700"
+                      : "text-gray-600 hover:text-green-700 hover:bg-gray-50"
+                  }`}
+                >
+                  <ShieldCheck className="w-4 h-4" />
+                  Admin
+                </Link>
+              )}
               {/* Cart */}
               <motion.button
                 whileHover={{ scale: 1.05 }}
@@ -152,6 +167,20 @@ export function Header() {
                       {link.label}
                     </Link>
                   ))}
+                  {isAdmin && (
+                    <Link
+                      to="/admin"
+                      onClick={() => setIsMobileMenuOpen(false)}
+                      className={`flex items-center gap-2 px-4 py-2 rounded-lg transition-all ${
+                        location.pathname === "/admin"
+                          ? "bg-green-100 text-green-700"
+                          : "text-gray-600 hover:bg-gray-50"
+                      }`}
+                    >
+                      <ShieldCheck className="w-4 h-4" />
+                      Admin
+                    </Link>
+                  )}
                 </div>
               </motion.nav>
             )}
@@ -166,10 +195,15 @@ export function Header() {
         cartItems={cartItems}
         onUpdateQuantity={updateQuantity}
         onRemoveItem={removeItem}
+        isAuthenticated={cartAuthenticated}
+        isLoading={cartLoading}
+        isMutating={cartMutating}
+        error={cartError}
+        quote={quote}
+        onRetry={refreshCart}
       />
     </>
   );
 }
 
 export default Header;
-

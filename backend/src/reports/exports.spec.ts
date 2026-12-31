@@ -1,6 +1,6 @@
 import { Test } from '@nestjs/testing';
-import { PdfService } from './pdf.service.js';
-import { ExcelService } from './excel.service.js';
+import { PdfService } from './pdf.service';
+import { ExcelService } from './excel.service';
 
 /**
  * pdfkit 0.21 and its transitive dependency fontkit ship ESM builds that

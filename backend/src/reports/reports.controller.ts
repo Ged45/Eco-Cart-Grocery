@@ -1,26 +1,37 @@
 import {
+  BadRequestException,
   Controller,
-  Get,
-  Query,
-  UseGuards,
-  Res,
-  ParseIntPipe,
   DefaultValuePipe,
+  Get,
+  ParseIntPipe,
+  Query,
+  Res,
+  UseGuards,
 } from '@nestjs/common';
 import type { Response } from 'express';
 import { ApiTags, ApiBearerAuth, ApiOperation, ApiQuery } from '@nestjs/swagger';
-import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
-import { RolesGuard } from '../auth/roles.guard.js';
-import { Roles } from '../auth/roles.decorator.js';
-import { ReportsService, type ReportFilters } from './reports.service.js';
-import { PdfService } from './pdf.service.js';
-import { ExcelService } from './excel.service.js';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { RolesGuard } from '../auth/roles.guard';
+import { Roles } from '../auth/roles.decorator';
+import { ReportsService, type ReportFilters } from './reports.service';
+import { PdfService } from './pdf.service';
+import { ExcelService } from './excel.service';
 import type { OrderStatus } from '@prisma/client';
 
-function parseFilters(query: Record<string, string | undefined>): ReportFilters {
+function parseFilters(
+  query: Record<string, string | undefined>,
+): ReportFilters {
+  const parseDate = (value: string | undefined, field: string) => {
+    if (!value) return undefined;
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) {
+      throw new BadRequestException(`${field} must be a valid ISO date.`);
+    }
+    return date;
+  };
   return {
-    startDate: query['startDate'] ? new Date(query['startDate']) : undefined,
-    endDate: query['endDate'] ? new Date(query['endDate']) : undefined,
+    startDate: parseDate(query['startDate'], 'startDate'),
+    endDate: parseDate(query['endDate'], 'endDate'),
     status: query['status'] as OrderStatus | undefined,
     productId: query['productId'],
     categoryId: query['categoryId'],
@@ -64,6 +75,12 @@ export class ReportsController {
   @ApiOperation({ summary: 'Admin — revenue aggregated by category' })
   getSalesByCategory(@Query() query: Record<string, string>) {
     return this.reports.getSalesByCategory(parseFilters(query));
+  }
+
+  @Get('payments')
+  @ApiOperation({ summary: 'Admin — payment success and failure report' })
+  getPaymentReport(@Query() query: Record<string, string>) {
+    return this.reports.getPaymentReport(parseFilters(query));
   }
 
   @Get('orders')

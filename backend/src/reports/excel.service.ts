@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import ExcelJS from 'exceljs';
-import type { ReportFilters } from './reports.service.js';
-import type { ReportSummary, OrderRow } from './pdf.service.js';
+import type { ReportFilters } from './reports.service';
+import type { ReportSummary, OrderRow } from './pdf.service';
 
 const GREEN_ARGB = 'FF16a34a';
 const HEADER_FONT: Partial<ExcelJS.Font> = {
