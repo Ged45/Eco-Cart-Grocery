@@ -193,12 +193,7 @@ describe('Cart and checkout HTTP (e2e)', () => {
     canActivate(context: ExecutionContext): boolean {
       const request = context.switchToHttp().getRequest<Request>();
       const authorization = request.headers.authorization;
-      const separator = authorization?.search(/\s/);
-      const token =
-        separator !== undefined &&
-        authorization?.slice(0, separator).toLowerCase() === 'bearer'
-          ? authorization.slice(separator).trim()
-          : undefined;
+      const token = authorization?.match(/^Bearer\s+(.+)$/i)?.[1];
       const userId = token ? tokenUsers.get(token) : undefined;
       if (!userId) {
         throw new UnauthorizedException();

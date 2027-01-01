@@ -190,5 +190,3 @@ payment/email credentials only after those integrations are implemented.
 - `backend/`: NestJS API, Prisma schema, migrations, and seed
 - `docker-compose.yml`: local development services
 - `output/shared-development-kit/`: supplementary development templates
-- `docs/order-notifications-sales-reports.md`: order notifications, sales
-  reports, filtering, and PDF/Excel export implementation notes
